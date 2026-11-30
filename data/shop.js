@@ -71,15 +71,15 @@ export const shopTopics = groups.flatMap(([category, rows]) => rows.trim().split
   if (!title || !aliases || !answer) throw new Error(`Invalid shop topic: ${category}/${index}`);
   return { id: `${category}-${index + 1}`, category, title, aliases: aliases.split(';'), answer, shop: true };
 }));
-export function shopAnswer(topic) {
+export function shopAnswer(topic, detailed = false) {
   const fields = { 'shop-2': 'phone', 'shop-3': 'address', 'shop-4': 'hours', 'sizes-1': 'sizeGuide', 'orders-3': 'productionLeadTime', 'orders-4': 'deliveryPolicy', 'orders-5': 'paymentPolicy', 'orders-7': 'returnPolicy' };
-  let text = customerReply(topic);
+  let text = customerReply(topic, detailed);
   const value = store[fields[topic.id]];
   if (typeof value === 'string' && value.trim()) text = value;
-  if (topic.id === 'shop-2' && store.phone) text = `Та ${store.phone} дугаараар бидэнтэй холбогдоорой. 📞\n\nЗагвар, хэмжээсийн талаар энэ дугаараар лавлаж болно.\n${store.website}`;
-  if (topic.id === 'shop-3' && store.address) text = `Манай хаяг: ${store.address}. 📍\n\nИрэх өдрийнхөө ажиллах цагийг ${store.phone ? store.phone + ' дугаараар' : 'зөвлөхөөс'} лавлаарай.`;
+  if (topic.id === 'shop-2' && store.phone) text = `Чимгээ · ${store.phone} 📞\n${store.website}`;
+  if (topic.id === 'shop-3' && store.address) text = `📍 ${store.address}`;
   if (topic.id === 'shop-4' && !store.hours) text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
-  if (topic.id === 'shop-5') text = `Манай албан ёсны вэбсайт: ${store.website}\n\nТа дээл, хувцас эсвэл захиалгын талаар юуг тодруулахыг хүсэж байна вэ?`;
+  if (topic.id === 'shop-5') text = `Манай сайт: ${store.website}`;
   if (topic.id === 'shop-6') text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
   if (topic.id === 'shop-7' && store.products.length) text = store.products.map(product => `${product.name}: ${typeof product.price === 'number' ? new Intl.NumberFormat('mn-MN').format(product.price) + ' ' + (product.currency || '₮') : 'үнийг зөвлөхөөс лавлаарай'}${product.code ? ' • Код: ' + product.code : ''}`).join('\n') + '\n\nҮнэ, бэлэн байдлыг захиалахын өмнө зөвлөхөөр баталгаажуулаарай.';
   if (topic.id === 'shop-8' && store.products.length) text = store.products.map(product => `${product.name}: ${product.stockStatus || 'бэлэн байдлыг зөвлөхөөс лавлаарай'}`).join('\n');

@@ -1,3 +1,4 @@
+import { detailAccepted, sourceExcerpt } from './conversation.js';
 // Read only public Page posts with the Page token. No credentials/provider text in logs.
 import { normalize } from './bot.js';
 const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
@@ -5,7 +6,8 @@ const stop = new Set('post postiin postnii shine suuliin medeelel medeeleliig ta
 export function postResult(message, history, posts, status = {}) {
   const query = normalize(message);
   const last = history.findLast(turn => turn.role === 'assistant');
-  const followup = /^(?:ter|ene|ter ni|ene ni|delgerengui|une n(?:i)?|hemjee n(?:i)?|(?:ungu|ongo) n(?:i)?|material n(?:i)?)$/.test(query);
+  const detailed = detailAccepted(message, history);
+  const followup = detailed || /^(?:ter|ene|ter ni|ene ni|delgerengui|une n(?:i)?|hemjee n(?:i)?|(?:ungu|ongo) n(?:i)?|material n(?:i)?)$/.test(query);
   const previous = followup && last?.topicId?.startsWith('post:') ? last.topicId.slice(5) : null;
   const words = query.split(' ').filter(word => word.length >= 3 && !stop.has(word));
   const latest = /\b(?:shine|suuliin)\b/.test(query) && /\b(?:post|medeelel|zar)\b/.test(query);
@@ -17,11 +19,13 @@ export function postResult(message, history, posts, status = {}) {
   if (!hits.length) return null;
   const post = hits[0].post;
   const date = /^\d{4}-\d{2}-\d{2}/.exec(post.created_time || '')?.[0];
-  const missing = followup && /une|hemjee|ungu|ongo|material/.test(query) ? '\n\nЗөвхөн постод бичсэн мэдээллийг харуулж байна. Таны асуусан зүйл энд байхгүй бол зөвлөхөөс лавлаж баталгаажуулъя.' : '';
-  return { mode: 'local', responseVersion: 4, kind: 'page_post', topicId: `post:${post.id}`, suggestions: [], reply: `Манай Page-ийн${date ? ' ' + date + '-ний' : ''} нийтлэлд ингэж мэдээлсэн байна:\n\n${post.message.slice(0, 2800)}${missing}\n\nПост дахь үнэ, урамшууллын хугацаа болон өнөөдрийн бэлэн байдлыг ${status.phone || '9912 9016'} дугаараар баталгаажуулаарай.` };
+  const excerpt = detailed ? sourceExcerpt(post.message, 3000) : sourceExcerpt(post.message);
+  const detailOffered = !detailed && excerpt !== post.message.trim();
+  return { mode: 'local', responseVersion: 5, kind: 'page_post', topicId: `post:${post.id}`, suggestions: [], ...(detailOffered ? {detailOffered:true} : {}), reply: `${date ? date + '-ний пост:\n\n' : ''}${excerpt}\n\nҮнэ, үлдэгдлийг ${status.phone || '9912 9016'}-д лавлаарай.${detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''}` };
+
 }
 export function wantsPosts(message, result, history = []) {
-  return ['fallback', 'page_post'].includes(result.kind) || ['shop-7','shop-8'].includes(result.topicId)
+  return detailAccepted(message, history) && history.findLast(x=>x.role==='assistant')?.topicId?.startsWith('post:') || ['fallback', 'page_post'].includes(result.kind) || ['shop-7','shop-8'].includes(result.topicId)
     || (/^(?:styles|clothes|details)-/.test(result.topicId || '') && normalize(message).split(' ').length > 1)
     || /\b(?:post|postiin|postnii|timeline|niitlel|niitleliin|zuragnuud)\b/.test(normalize(message))
     || (history.findLast(turn => turn.role === 'assistant')?.topicId?.startsWith('post:') && /^(?:ter|ene|delgerengui|une n(?:i)?|hemjee n(?:i)?|(?:ungu|ongo) n(?:i)?|material n(?:i)?)/.test(normalize(message)));
@@ -102,6 +106,6 @@ export async function answerWithPosts(message, history, result, env) {
     const data = await response.json();
     if (data.result) return data.result;
   } catch { /* A post lookup must never stop a normal Messenger reply. */ }
-  if (/\b(?:post|postiin|postnii|timeline|niitlel|niitleliin)\b/.test(normalize(message))) return { ...result, kind: 'post_unavailable', topicId: undefined, suggestions: [], reply: 'Таны асуусан постын баталгаажсан мэдээлэл одоогоор олдсонгүй. Та постын тайлбар, загварын нэр эсвэл кодыг энд бичиж өгнө үү. Зураг доторх бичвэрийг одоогоор автоматаар уншиж чадахгүй. Хэрэгтэй бол 9912 9016 дугаараар лавлаарай.' };
+  if (/\b(?:post|postiin|postnii|timeline|niitlel|niitleliin)\b/.test(normalize(message))) return { ...result, kind: 'post_unavailable', topicId: undefined, suggestions: [], reply: 'Тохирох пост олдсонгүй. Загварын нэр эсвэл кодыг бичээрэй. Зураг доторх бичвэрийг одоогоор уншихгүй.' };
   return result;
 }

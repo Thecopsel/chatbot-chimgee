@@ -1,3 +1,6 @@
+import { requestFlow } from './service-flow.js';
+import { shoppingIntent } from './shopping.js';
+import { detailAccepted } from './conversation.js';
 import { categories as libraryCategories, topics as libraryTopics } from './data/knowledge.js';
 import { shopAnswer, shopCategories, publicStore } from './data/shop.js';
 
@@ -53,7 +56,7 @@ const categoryChoices = () => [...shopCategories.map(({ title }) => title), ...(
 const generalCategories = categories.filter(category => !shopCategories.some(shop => shop.id === category.id));
 function make(reply, suggestions = [], kind = 'answer', extra = {}) {
   const choices = [...new Set(suggestions)].slice(0, 16);
-  return { mode: 'local', responseVersion: 4, kind, reply: reply.trim(), suggestions: choices, ...extra };
+  return { mode: 'local', responseVersion: 5, kind, reply: reply.trim(), suggestions: choices, ...extra };
 }
 function menu(prefix = 'Chimeg Fashion-ийн туслахтай ярилцаж байна. Та дээл, хувцас сонгох уу, эсвэл захиалга, хэмжээсийн талаар ярилцах уу? Доорх сонголтоос сонгож болно.') {
   return make(prefix, categoryChoices(), 'menu');
@@ -80,8 +83,10 @@ const categoryPrompts = {
 function categoryMenu(category) {
   return make(categoryPrompts[category.id] || `Та ${category.title} сэдвийн аль хэсгийг тодруулахыг хүсэж байна вэ?`, topics.filter(topic => topic.category === category.id).map(topic => topic.title), 'category', { category: category.id });
 }
-function topicAnswer(topic) {
-  return make(topic.shop ? shopAnswer(topic) : topic.answer, [], 'answer', { topicId: topic.id });
+function topicAnswer(topic, detailed = false) {
+  const detailOffered = !detailed && topic.shop && !['shop-2','shop-3','shop-4','shop-5','shop-6','shop-7','shop-8'].includes(topic.id);
+  const text = topic.shop ? shopAnswer(topic, detailed) : topic.answer;
+  return make(text + (detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''), [], detailed ? 'followup' : 'answer', { topicId: topic.id, ...(detailOffered ? {detailOffered:true} : {}) });
 }
 function lastAssistantMessage(history) { return history.findLast(item => item.role === 'assistant'); }
 function lastAssistant(history) { return lastAssistantMessage(history)?.content || ''; }
@@ -176,12 +181,14 @@ function baseAnswer(message, history = []) {
   if (['chi hen be', 'chi yu hiij chadah ve', 'yu hiij chadah ve', 'chinii bolomj', 'tanii bolomj'].includes(query)) return introduction([]);
   const topic = topicByTitle.get(query);
   if (topic) return topic.id === 'shop-6' ? contactAnswer(message, history) : topicAnswer(topic);
+  const shopping = shoppingIntent(message, history);
+  if (shopping) return shopping;
   const category = categoryByTitle.get(query);
   if (category) return categoryMenu(category);
   const previous = priorTopic(history);
   if (followupCommands.has(query)) {
     if (!previous) return make('Аль сэдвийн талаар дэлгэрүүлэх вэ? Сэдвийн нэр эсвэл бүтэн асуултаа бичээрэй.', categoryChoices(), 'clarification');
-    return make(previous.shop ? shopAnswer(previous) : previous.answer, [], 'followup', { topicId: previous.id });
+    return topicAnswer(previous, true);
   }
   const calculation = generalEnabled ? calculations(message) : null;
   if (calculation) return calculation;
@@ -226,14 +233,12 @@ function baseAnswer(message, history = []) {
   if (categoryMatch.score > 0) return categoryMenu(categoryMatch.item);
   const words = tokens(message).filter(word => word.length >= 5);
   const nearby = labels.filter(({ labels }) => labels.some(label => tokens(label).some(key => key.length >= 5 && words.some(word => editDistanceOne(word, key))))).slice(0, 5).map(({ topic }) => topic.title);
-  return make('Таны асуултад яг тохирох бэлэн мэдээлэл одоогоор олдсонгүй. Та сонирхсон хувцас, үйлчилгээ эсвэл асуудлаа жаахан тодруулж бичнэ үү. Ингэвэл танд илүү оновчтой мэдээлэл өгөхөд тустай.', nearby.length ? nearby : categoryChoices(), 'fallback');
+  return make('Яг аль загвар эсвэл үйлчилгээний талаар асууж байна вэ? Жаахан тодруулаарай.', nearby.length ? nearby : categoryChoices(), 'fallback');
 }
 
-const intro = 'Би Чимгээ, Chimeg Fashion-ийн ухаалаг автомат туслах. Дээл, хувцас сонгох, хэмжээсээ зөв авах, захиалга болон дэлгүүрийн мэдээллээ тодруулахад тань тусална. Мэдээлэл тодорхойгүй үед таамаглахгүй, зөв хүнээс лавлахад тань чиглүүлнэ.';
+const intro = 'Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Дээл, размер, захиалгын мэдээллээр тусална.';
 function introduction(history) {
-  return make(history.some(turn => turn.role === 'assistant')
-    ? 'Дахин сайн байна уу! Тантай үргэлжлүүлэн ярилцахад бэлэн байна. 😊 Өмнөх асуултаа үргэлжлүүлэх үү, эсвэл өөр зүйл сонирхож байна уу?'
-    : `Сайн байна уу! Chimeg Fashion-д тавтай морил. 🌿\n\n${intro}\n\nТа өнөөдөр өөртөө хувцас сонирхож байна уу, эсвэл захиалгын талаар ярилцах уу?`, [], 'greeting');
+  return make(history.some(turn => turn.role === 'assistant') ? 'Сайн уу! 😊 Өөр юугаар туслах вэ?' : 'Сайн уу! 😊 Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд юугаар туслах вэ?', [], 'greeting');
 }
 function contactAnswer(message, history) {
   const query = normalize(message);
@@ -250,35 +255,43 @@ function contactAnswer(message, history) {
   const contacts = publicStore().contacts || [];
   const contact = area && contacts.find(person => person.areas?.includes(area[0]) && person.name && person.phone);
   let reply;
-  if (contact) reply = `${area[2]}тэй холбоотой асуудлаар ${contact.name}${contact.role ? ' (' + contact.role + ')' : ''}-тай ${contact.phone} дугаараар холбогдоорой. 📞\n\n${contact.note || 'Асуух зүйл болон сонирхсон загвар, захиалгын мэдээллээ товч хэлбэл илүү хялбар байх болно.'}`;
-  else if (area) reply = `${area[2][0].toUpperCase() + area[2].slice(1)}тэй холбоотой асуудлаар манай ерөнхий холбоо барих ${publicStore().phone} дугаар руу залгаарай. 📞\n\nХариуцсан ажилтны нэр, тусдаа дугаар одоогоор баталгаажаагүй байна. ${area[2]} хариуцсан хүнтэй ярих хүсэлтэйгээ хэлээрэй. Эндээс дуудлага хийх, ажилтанд автоматаар шилжүүлэх боломжгүй.`;
-  else reply = `Мэдээж, зөв хүнтэй холбогдоход тань чиглүүлье. Та захиалга, хүргэлт, размер эсвэл өөр ямар асуудлаар ярилцахыг хүсэж байна вэ?\n\nШууд холбогдох бол манай ерөнхий утас ${publicStore().phone}. 📞 Хариуцсан ажилтнуудын нэр, тусдаа дугаар хараахан баталгаажаагүй байна.`;
-  return make(reply, [], 'answer', { topicId: 'shop-6' });
+  if (contact) reply = `${contact.name} · ${contact.phone} 📞\n${contact.role || ''}${area ? ' — ' + area[2] + 'ийн асуудлаар холбогдоорой.' : ''}`;
+  else if (area) reply = `Чимгээ эзэнтэй ${publicStore().phone} дугаараар ${area[2]}ийн талаар ярилцаарай. 📞`;
+  else reply = `Ямар асуудлаар холбогдох вэ? Чимгээ эзэн · ${publicStore().phone} 📞`;
+  return make(reply, [], 'answer', { topicId: 'shop-6', ...(/holboh|huntei|hun tei|ajiltantai/.test(query) ? {requestHandover:true} : {}) });
 }
 export function answer(message, history = []) {
+  const request = requestFlow(message, history);
+  if (request) return request;
   const query = normalize(message);
-  if (/^(?:sain (?:baina )?uu|sain bnu|snu|sn uu|hi|hello|mendchilgee|ugluunii mend|udriin mend|oroin mend)(?:\s|$)/.test(query)) {
-    const rest = message.replace(/^(?:сайн (?:байна )?уу|сайн бну|сну|sain (?:baina )?uu|sain bnu|snu|sn uu|hi|hello|мэндчилгээ|өглөөний мэнд|өдрийн мэнд|оройн мэнд)[!.,?\s]*/i, '').trim();
+  if (detailAccepted(message, history)) {
+    const previous = priorTopic(history);
+    if (previous) return topicAnswer(previous, true);
+  }
+  if (lastAssistantMessage(history)?.detailOffered && /^(?:ugui|no|hereggui|bolyo)$/.test(query)) return make('За. 😊 Өөр юугаар туслах вэ?', [], 'conversation');
+  if (/^(?:sain (?:baina )?uu|sain bainuu|sain bnu|snu|sn uu|hi|hello|mendchilgee|ugluunii mend|udriin mend|oroin mend)(?:\s|$)/.test(query)) {
+    const rest = message.replace(/^(?:сайн (?:байна )?уу|сайн бну|сну|sain (?:baina )?uu|sain bainuu|sain bnu|snu|sn uu|hi|hello|мэндчилгээ|өглөөний мэнд|өдрийн мэнд|оройн мэнд)[!.,?\s]*/i, '').trim();
     if (rest && normalize(rest) !== query) {
       const result = answer(rest, history);
-      return { ...result, reply: `Сайн байна уу! ${!history.length ? 'Би Чимгээ, Chimeg Fashion-ийн ухаалаг автомат туслах. 🌿\n\n' : ''}${result.reply}` };
+      return { ...result, reply: `Сайн байна уу! ${!history.length ? 'Би Чимгээ, ухаалаг туслах. 😊\n\n' : ''}${result.reply}` };
     }
     return introduction(history);
   }
-  if (/^(?:chi hen|ta hen|tanii ner|chinii ner|uuriiguu tanilts|ooriigoo tanilts|uuriinhuu talaar|oorinhoo talaar|chi bot|chi hun|yu hiij chad|chi yu hiij chad)/.test(query)) return make(`${intro}\n\nТа ямар хувцас сонирхож байна вэ, эсвэл юуг тодруулахад тань туслах вэ?`, [], 'identity');
+  if (/^(?:chi hun|chi bot)/.test(query)) return make('Би Chimeg Fashion-ийн автомат туслах. Дээл, размер, захиалгын мэдээллээр тусална.', [], 'identity');
+  if (/^(?:chi hen|ta hen|tanii ner|chinii ner|uuriiguu tanilts|ooriigoo tanilts|uuriinhuu talaar|oorinhoo talaar|chi bot|chi hun|yu hiij chad|chi yu hiij chad)/.test(query)) return make(`${intro}\n\nЮугаар туслах вэ?`, [], 'identity');
   if (/\b(?:ajiltan|operator|hun tei|huntei|zuvluh|holboh|holbogdoh)\b/.test(query) || (lastAssistantMessage(history)?.topicId === 'shop-6' && /hurgelt|tulbur|zahialg|razmer|hemje|zasvar|oyodol/.test(query))) return contactAnswer(message, history);
   if (['za', 'zaa', 'ok', 'okay', 'oilgoloo', 'oilgomjtoi', 'tiim', 'tegii', 'bolno'].includes(query)) {
     const prior = priorTopic(history);
     const prompts = { 'shop-2': 'Өөр юуг тодруулахад тань туслах вэ?', 'shop-3': 'Та ажиллах цагийг нь мөн мэдэхийг хүсэж байна уу?', 'shop-6': 'Та ямар асуудлаар ажилтантай ярилцахыг хүсэж байна вэ?' };
-    return make(prompts[prior?.id] || 'За, ойлголоо. 😊 Та сонирхсон загвар эсвэл тодруулах зүйлээ хэлээрэй, хамтдаа нэг нэгээр нь ярилцъя.', [], 'conversation', prior ? { topicId: prior.id } : {});
+    return make(prompts[prior?.id] || 'За. 😊 Өөр юугаар туслах вэ?', [], 'conversation', prior ? { topicId: prior.id } : {});
   }
-  if (['oortoo', 'oortoo avna', 'oortoo huvtsas', 'uurtuu', 'uurtuu avna', 'uurtuu huvtsas', 'belgend', 'belegend', 'belgiin', 'belen huvtsas'].includes(query)) return make('Тэгье, сонголтоо хамтдаа нарийсгая. 😊 Та эмэгтэй, эрэгтэй эсвэл хүүхдийн хувцас сонирхож байна уу?', ['Эмэгтэй дээл сонгох', 'Эрэгтэй дээл сонгох', 'Хүүхдийн дээл сонгох'], 'conversation', { topicId: 'conversation:shopping' });
+  if (['oortoo', 'oortoo avna', 'oortoo huvtsas', 'uurtuu', 'uurtuu avna', 'uurtuu huvtsas', 'belgend', 'belegend', 'belgiin', 'belen huvtsas'].includes(query)) return make('Эмэгтэй, эрэгтэй эсвэл хүүхдийн хувцас сонирхож байна уу?', ['Эмэгтэй дээл сонгох', 'Эрэгтэй дээл сонгох', 'Хүүхдийн дээл сонгох'], 'conversation', { topicId: 'conversation:shopping' });
   if (lastAssistantMessage(history)?.topicId === 'conversation:shopping') {
     const target = /emegtei/.test(query) ? 'clothes-2' : /eregtei/.test(query) ? 'clothes-3' : /huuhed|huuhdiin/.test(query) ? 'clothes-4' : null;
     if (target) return topicAnswer(topics.find(topic => topic.id === target));
   }
-  if (/^(?:bayartai|bye|goodbye|saikhan amraarai|saihan amraarai)$/.test(query)) return make('Бидэнтэй ярилцсанд баярлалаа. Танд сайхан өдөр хүсье! 🌿 Хэрэгтэй үедээ дахин бичээрэй.', [], 'farewell');
-  if (/^(?:oilgosongui|oilgohgui baina|oilgohgui|yu gesen ug ve)$/.test(query)) return make('Мэдээж, өөрөөр тайлбарлая. Өмнөх хариултын аль хэсэг нь ойлгомжгүй байсан бэ? Загвар, хэмжээс эсвэл захиалгын аль талаар ярилцаж байгааг хэлбэл илүү энгийнээр тайлбарлаж өгье.', [], 'clarification');
+  if (/^(?:bayartai|bye|goodbye|saikhan amraarai|saihan amraarai)$/.test(query)) return make('Баяртай! Сайхан өдөр өнгөрүүлээрэй. 🌿', [], 'farewell');
+  if (/^(?:oilgosongui|oilgohgui baina|oilgohgui|yu gesen ug ve)$/.test(query)) return make('Аль хэсгийг нь тодруулж тайлбарлах вэ?', [], 'clarification');
   if (/^(?:yamar bain|sonin yu|sain biz|yu baina)/.test(query)) return make('Сайн байна, баярлалаа! 😊 Танд туслахад бэлэн байна. Та ямар хувцас сонирхож байна вэ?', [], 'conversation');
   return baseAnswer(message, history);
 }

@@ -27,5 +27,18 @@
   "pageId": "100228752830527",
   "website": "https://chimegee.mn/",
   "generalKnowledgeEnabled": false,
-  "contacts": []
+  "contacts": [
+    {
+      "name": "Чимгээ",
+      "role": "Дэлгүүрийн эзэн",
+      "phone": "9912 9016",
+      "areas": [
+        "delivery",
+        "payment",
+        "order",
+        "sizing",
+        "repair"
+      ]
+    }
+  ]
 }

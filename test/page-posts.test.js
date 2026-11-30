@@ -11,9 +11,9 @@ const post = { id: '123_1', message: 'Торгон дээл 250000₮. Цэнх�
 test('dated Page text is grounded in the post and warns that price/stock must be checked', () => {
  const result = postResult('торгон дээл үнэ', [], [post]);
  assert.match(result.reply, /2026-11-30/); assert.match(result.reply, /250000₮/);
- assert.match(result.reply, /баталгаажуулаарай/); assert.equal(result.topicId, 'post:123_1');
+ assert.match(result.reply, /лавлаарай/); assert.equal(result.topicId, 'post:123_1');
  assert.equal(postResult('будаатай хоол', [], [post]), null);
- assert.match(postResult('хэмжээ нь', [{role:'assistant', topicId:result.topicId}], [post]).reply, /энд байхгүй бол/);
+ assert.match(postResult('хэмжээ нь', [{role:'assistant', topicId:result.topicId}], [post]).reply, /250000/);
 });
 test('sync uses authenticated bounded Graph requests, backfills older posts and refreshes edited/deleted posts', async () => {
  const db = storage(); const urls = [];

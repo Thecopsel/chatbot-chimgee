@@ -92,7 +92,7 @@ form.addEventListener('submit', async event => {
     reply.textContent = data.reply;
     status.textContent = '● Мэдээллийн сан';
     showSuggestions(data.suggestions || ['Цэс']);
-    history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply.slice(0, 4000), choices: data.suggestions || [], ...(data.topicId ? { topicId: data.topicId } : {}) }].slice(-12);
+    history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply.slice(0, 4000), choices: data.suggestions || [], ...(data.topicId ? { topicId: data.topicId } : {}), ...(data.detailOffered ? {detailOffered:true} : {}), ...(data.flow ? {flow:data.flow} : {}) }].slice(-12);
   } catch (error) {
     reply.textContent = error.name === 'TimeoutError' ? 'Хариу удаж байна. Та дахин оролдоно уу.' : ['TypeError', 'SyntaxError'].includes(error.name) ? 'Одоогоор холбогдож чадсангүй. Та интернетээ шалгаад дахин оролдоорой.' : error.message;
     if (!input.value) input.value = message;
@@ -109,6 +109,6 @@ clear.addEventListener('click', () => {
   history = [];
   messages.replaceChildren();
   showSuggestions(['Дээлийн загвар, төрлүүд', 'Бүтээгдэхүүний үнэ', 'Размер ба хэмжээс', 'Захиалга өгөх', 'Оёдлын салоны асуултууд']);
-  add('assistant', 'Сайн байна уу! Би Чимгээ, Chimeg Fashion-ийн ухаалаг автомат туслах. 🌿 Та хувцас сонгох уу, эсвэл захиалгын талаар ярилцах уу?');
+  add('assistant', 'Сайн уу! 😊 Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд юугаар туслах вэ?');
   input.focus();
 });

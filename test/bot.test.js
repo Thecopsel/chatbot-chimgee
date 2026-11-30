@@ -17,8 +17,8 @@ test('all 80 active shop replies have complete customer copy, no Facebook footer
   for (const topic of shop) {
     const result = answer(topic.title);
     assert.equal(result.topicId, topic.id, topic.title);
-    assert.ok(result.reply.length > 30 && result.reply.length < 2000, topic.title);
-    assert.equal(result.responseVersion, 4);
+    assert.ok(result.reply.length > 20 && result.reply.length < 360, topic.title);
+    assert.equal(result.responseVersion, 5);
     assert.deepEqual(result.suggestions, [], topic.title);
     assert.doesNotMatch(result.reply, /facebook\.com|Page:|^\s*\d+[.)]\s|нэр эсвэл дугаараар/gim, topic.title);
   }
@@ -89,7 +89,7 @@ test('confirmed contact facts and founding year remain, unknown policies are not
   assert.match(answer('утас').reply, /9912 9016/);
   assert.match(answer('хаяг').reply, /БЗД Зүүн 4 зам, ХАР ХОРУМ ПЛАЗА 3 давхарт 311 тоот/);
   assert.match(answer('хэдэн оноос').reply, /2015/);
-  for (const query of ['үнэ', 'ажлын цаг', 'бэлэн', 'төлбөр', 'хүргэлт']) assert.match(answer(query).reply, /баталгааж|шалгах|лавла|тохир|тулгаж/);
+  for (const query of ['үнэ', 'ажлын цаг', 'бэлэн', 'төлбөр', 'хүргэлт']) assert.match(answer(query).reply, /баталгааж|шалгах|лавла|тохир|тулгаж|нэр|код|Аль загвар/);
   assert.match(answer('захиалга өгөх').reply, /батлагдахгүй/);
   assert.match(answer('захиалгын төлөв').reply, /харах боломжгүй/);
   assert.match(answer('хүнтэй холбох').reply, /9912 9016/);
@@ -109,37 +109,54 @@ test('greetings, clarifications, thanks, and fallback stay polite without techni
     assert.doesNotMatch(result.reply, /facebook\.com|Page:|^\s*\d+[.)]\s/gim);
     assert.ok(result.reply.length > 20);
   }
-  assert.match(answer('чи хэн бэ').reply, /автомат туслах/);
+  assert.match(answer('чи хэн бэ').reply, /(?:ухаалаг|автомат) туслах/);
 });
 test('friendly opening discloses assistant identity, repeat greetings and mixed greeting questions work', () => {
   const hi = answer('Сайн байна уу');
-  assert.match(hi.reply, /Чимгээ.*ухаалаг автомат туслах/);
-  assert.match(hi.reply, /өөртөө хувцас/);
-  assert.match(answer('hello', [assistantTurn(hi)]).reply, /Дахин/);
+  assert.match(hi.reply, /Чимгээ.*ухаалаг туслах/);
+  assert.ok(hi.reply.length < 120);
+  assert.ok(answer('hello', [assistantTurn(hi)]).reply.length < 60);
   assert.match(answer('Сайн уу, хаяг хаана вэ').reply, /311 тоот/);
-  for (const query of ['чи хүн үү', 'өөрийгөө танилцуулаач', 'чиний нэр хэн бэ']) assert.match(answer(query).reply, /автомат туслах/);
+  for (const query of ['чи хүн үү', 'өөрийгөө танилцуулаач', 'чиний нэр хэн бэ']) assert.match(answer(query).reply, /(?:ухаалаг|автомат) туслах/);
   for (const query of ['за', 'ойлголоо', 'баяртай', 'ямар байна']) assert.notEqual(answer(query).kind, 'fallback');
 });
 test('shopping conversation follows a short response instead of restarting menus', () => {
   const choice = answer('өөртөө');
-  assert.match(choice.reply, /эмэгтэй, эрэгтэй эсвэл хүүхдийн/);
+  assert.match(choice.reply, /Эмэгтэй, эрэгтэй эсвэл хүүхдийн/);
   assert.equal(answer('эмэгтэй', [assistantTurn(choice)]).topicId, 'clothes-2');
 });
 test('staff routing asks the reason and uses context without inventing employee names', () => {
   const contact = answer('ажилтантай холбогдох');
-  assert.match(contact.reply, /ямар асуудлаар/);
+  assert.match(contact.reply, /Ямар асуудлаар/);
   const delivery = answer('хүргэлт', [assistantTurn(contact)]);
-  assert.match(delivery.reply, /Хүргэлт/);
+  assert.match(delivery.reply, /хүргэлт/);
   assert.match(delivery.reply, /9912 9016/);
-  assert.match(delivery.reply, /нэр.*баталгаажаагүй/);
+  assert.match(delivery.reply, /Чимгээ/);
   const order = answer('хүнтэй холбох', [{ role: 'user', content: 'захиалгаа асууя' }]);
-  assert.match(order.reply, /Захиалга/);
-  assert.match(order.reply, /автоматаар шилжүүлэх боломжгүй/);
+  assert.match(order.reply, /захиалга/);
+  assert.match(order.reply, /9912 9016/);
 });
 test('Messenger first substantive response discloses identity once', async () => {
  const { openingTurn } = await import('../conversation.js');
  const result = openingTurn(answer('хаяг'), []);
- assert.match(result.reply,/ухаалаг автомат туслах/); assert.match(result.reply,/311 тоот/);
+ assert.match(result.reply,/ухаалаг туслах/); assert.match(result.reply,/311 тоот/);
  const next = openingTurn(answer('утас'), [assistantTurn(result)]);
- assert.doesNotMatch(next.reply,/ухаалаг автомат туслах/);
+ assert.doesNotMatch(next.reply,/ухаалаг туслах/);
+});
+test('concise answers offer details; yes only expands when the preceding reply offered it',()=>{
+ const short=answer('Цээжний тойрог хэмжих');
+ assert.equal(short.detailOffered,true);assert.ok(short.reply.length<230);
+ const detailed=answer('тийм',[assistantTurn(short)]);assert.equal(detailed.kind,'followup');assert.equal(detailed.topicId,short.topicId);assert.ok(detailed.reply.length>short.reply.length);assert.equal(detailed.detailOffered,undefined);
+ assert.notEqual(answer('тийм').kind,'followup');
+ assert.match(answer('үгүй',[assistantTurn(short)]).reply,/Өөр юугаар/);
+ assert.notEqual(answer('утас',[assistantTurn(short)]).topicId,short.topicId);
+ assert.throws(()=>historyFrom([{role:'user',content:'yes',detailOffered:true}]));
+});
+test('messy Cyrillic/Latin clothing questions extract measurements without inventing exact sizes',()=>{
+ for(const query of ['sain bainuu 163 49kg taarh umr ungiin deel baina','170 cm nimgen torgon emegtei','170cm nimgn torgn emgtei deel','163 см 49кг дээл байна уу']){
+  const r=answer(query);assert.equal(r.topicId,'sizes-1',query);assert.match(r.reply,/цээж, бэлхүүс, ташаа/);assert.doesNotMatch(r.reply,/S таарна|M таарна|бэлэн байна/);
+ }
+ for(const query of ['Hunnu deel bn uu','hunnuu del bainu','Хүннү дээл байна уу']){
+  const r=answer(query);assert.equal(r.kind,'shopping');assert.match(r.reply,/Хүннү/);assert.doesNotMatch(r.reply,/бэлэн байна/);
+ }
 });

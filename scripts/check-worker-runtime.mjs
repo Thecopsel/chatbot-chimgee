@@ -12,6 +12,12 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   ratelimits: { CHAT_RATE_LIMITER: { namespace_id: '1001', simple: { limit: 20, period: 60 } } },
   assets: { directory: './public', binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
   outboundService: async request => {
+    if (new URL(request.url).hostname === 'chimegee.mn') {
+      assert.equal(request.headers.get('Authorization'), null);
+      if (new URL(request.url).pathname === '/robots.txt') return new Response('User-agent: *');
+      if (new URL(request.url).pathname === '/sitemap.xml') return new Response('<urlset><url><loc>https://chimegee.mn/products/hunnu</loc></url></urlset>', {headers:{'Content-Type':'application/xml'}});
+      return new Response('<html><title>Хүннү дээл</title><main><h1>Хүннү торгон дээл</h1><p>Эмэгтэй нимгэн торгон дээл. Үнэ: 250000₮. Цэнхэр өнгө. Захиалахдаа бодит хэмжээсээ баталгаажуулна.</p></main></html>', {headers:{'Content-Type':'text/html'}});
+    }
     assert.equal(new URL(request.url).hostname, 'graph.facebook.com');
     if (request.method === 'GET') {
       if (new URL(request.url).pathname.endsWith('/posts')) {
@@ -56,7 +62,16 @@ try {
   assert.equal(postsStatus.imagesRead, false); assert.equal(postsStatus.historyComplete, true);
   const postChat = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'торгон дээл үнэ' }) });
   const postReply = await postChat.json();
-  assert.equal(postReply.kind, 'page_post'); assert.match(postReply.reply, /250000₮/); assert.match(postReply.reply, /баталгаажуулаарай/);
+  assert.equal(postReply.kind, 'page_post'); assert.match(postReply.reply, /250000₮/); assert.match(postReply.reply, /лавлаарай/);
+  let siteStatus;
+  for (let i=0;i<50;i++) {
+    siteStatus=await(await mf.dispatchFetch('https://example.test/website-status')).json();
+    if(siteStatus.state==='ready')break;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.equal(siteStatus.state,'ready'); assert.equal(siteStatus.coverageComplete,true); assert.equal(siteStatus.pageCount,2);
+  const siteChat=await(await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'Хүннү дээл үнэ'})})).json();
+  assert.equal(siteChat.kind,'website');assert.match(siteChat.reply,/250000/);assert.match(siteChat.reply,/https:\/\/chimegee.mn/);
   const html = await (await mf.dispatchFetch('https://example.test/')).text();
   assert.match(html, /Chimeg Fashion/);
   for (const path of ['/privacy.html', '/data-deletion.html']) {
@@ -89,11 +104,11 @@ try {
   await incoming('menu', 'Цэс');
   await new Promise(resolve => setTimeout(resolve, 600));
   assert.equal(sent.length, 3);
-  for (let i = 2; i < 20; i++) {
+  for (let i = 3; i < 20; i++) {
     const response = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
     assert.equal(response.status, 200);
   }
   const limited = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
   assert.equal(limited.status, 429);
-  console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit, Page text sync and grounded post retrieval. Meta delivery/posts mocked; no public deployment.');
+  console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit, Page text sync, website crawling and grounded retrieval. Meta delivery/posts mocked; no public deployment.');
 } finally { await mf.dispose(); }

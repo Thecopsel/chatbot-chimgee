@@ -83,7 +83,9 @@ test('Durable session survives instance replacement, deduplicates, preserves FIF
   assert.equal((await db.list({ prefix: 'job:' })).size, 0);
   assert.equal(sent.length, 2);
 });
-test('Durable session persists delivery failure and retries after restart', async () => {
+test('Durable session persists delivery failure and retries after restart', async t => {
+  let now = 1800000000000;
+  t.mock.method(Date, 'now', () => now);
   const db = storage();
   let session = new MessengerSession({ storage: db }, config, async () => new Response('', { status: 503 }));
   await session.fetch(request('/enqueue', event('retry', 'утас')));
@@ -93,6 +95,9 @@ test('Durable session persists delivery failure and retries after restart', asyn
   assert.equal(job.sentChunks, 0);
   const sent = [];
   session = new MessengerSession({ storage: db }, config, async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('ok'); });
+  db.clearAlarm(); await session.alarm();
+  assert.equal(sent.length, 0, 'restart must not bypass retry backoff');
+  now += 30000;
   db.clearAlarm(); await session.alarm();
   assert.match(sent[0].message.text, /9912 9016/);
   assert.equal((await db.list({ prefix: 'job:' })).size, 0);
@@ -156,7 +161,7 @@ test('health reports missing configuration names without exposing secret values'
   const response = await worker.fetch(request('/health'), env);
   const raw = await response.text();
   const data = JSON.parse(raw);
-  assert.equal(data.release, 'messenger-diagnostics-v1');
+  assert.equal(data.release, 'messenger-recovery-v2');
   assert.equal(data.checks.appSecret, true);
   assert.equal(data.checks.pageAccessToken, true);
   assert.equal(data.messengerConfigured, true);
@@ -186,4 +191,35 @@ test('standby events are reported but not answered while another app controls th
   assert.equal(data.acceptedEvents, 0);
   assert.equal(data.standbyEvents, 1);
   assert.ok(logs.some(line => JSON.parse(line).stage === 'standby_events_received'));
+});
+
+test('durable waitUntil starts delivery without waiting for an alarm tick', async () => {
+  const db = storage();
+  const tasks = [], sent = [];
+  const session = new MessengerSession({ storage: db, waitUntil: task => tasks.push(task) }, config, async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('ok'); });
+  await session.fetch(request('/enqueue', event('immediate', 'утас')));
+  await Promise.all(tasks);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].message.text, /9912 9016/);
+  assert.equal((await db.get('message:immediate')).status, 'done');
+});
+test('an overlapping alarm cannot send an in-flight reply twice', async () => {
+  const db = storage();
+  const tasks = [];
+  let sendCount = 0, release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const session = new MessengerSession({ storage: db, waitUntil: task => tasks.push(task) }, config, async () => { sendCount++; await blocked; return new Response('ok'); });
+  await session.fetch(request('/enqueue', event('overlap', 'утас')));
+  const tick = session.alarm();
+  release();
+  await Promise.all([...tasks, tick]);
+  assert.equal(sendCount, 1);
+});
+test('read-only connection check is rate limited and does not request missing credentials', async () => {
+  const response = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: limiter });
+  const data = await response.json();
+  assert.equal(data.meta.credentials, 'missing');
+  assert.equal(data.release, 'messenger-recovery-v2');
+  const limited = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
+  assert.equal(limited.status, 429);
 });

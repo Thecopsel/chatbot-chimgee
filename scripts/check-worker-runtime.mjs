@@ -13,6 +13,11 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   assets: { directory: './public', binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
   outboundService: async request => {
     assert.equal(new URL(request.url).hostname, 'graph.facebook.com');
+    if (request.method === 'GET') {
+      assert.equal(new URL(request.url).pathname, '/v23.0/me');
+      assert.ok(new URL(request.url).searchParams.get('appsecret_proof'));
+      return Response.json({ id: '100228752830527' });
+    }
     sent.push(await request.json());
     return Response.json({ message_id: 'mocked-delivery' });
   }
@@ -34,6 +39,9 @@ try {
   const health = await (await mf.dispatchFetch('https://example.test/health')).json();
   assert.equal(health.topicCount, 208);
   assert.equal(health.messengerConfigured, true);
+  const connection = await (await mf.dispatchFetch('https://example.test/connection-check')).json();
+  assert.equal(connection.meta.credentials, 'accepted');
+  assert.equal(connection.meta.pageMatches, true);
   const html = await (await mf.dispatchFetch('https://example.test/')).text();
   assert.match(html, /Chimeg Fashion/);
   for (const path of ['/privacy.html', '/data-deletion.html']) {

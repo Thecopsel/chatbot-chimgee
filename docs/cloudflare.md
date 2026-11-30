@@ -131,3 +131,28 @@ Cloudflare → Observability → Logs-ийг нээгээд App-ийн адми�
 - `reply_sent`: Graph API мессеж илгээх хүсэлтийг амжилттай хүлээн авсан. Хэрэглэгч яг харсны баталгаа биш.
 
 Идэвхгүй session-ийн 30 минутын cleanup alarm нь шинэ мессежийг саатуулах алдааг зассан. Одоо хоосон дараалалд шинэ ажил ирвэл 25ms дараах боловсруулалт товлож, харин хүлээгдэж буй retry-ийн backoff-ийг хэвээр үлдээнэ. Идэвхгүй үеийн дараах мессеж болон SQLite storage/runtime alarm-ийг regression шалгалтаар баталсан.
+
+## Recovery v2: шууд боловсруулалт, нууц утгагүй Meta шалгалт
+
+`/health` дээр `release: messenger-recovery-v2` харагдана. Мессежийг SQLite-д бүртгэж, durable alarm товлосны дараа Durable Object-ийн `waitUntil`-аар шууд боловсруулалт эхлүүлнэ. Нэг session-ийн давхцсан alarm/background task нэг л боловсруулалтын promise ашиглаж давхар илгээхээс сэргийлнэ. Alarm нь процесс солигдох, дахин оролдох үед нөөц механизм хэвээр байна. Job-ийн `nextAttemptAt` нь retry-ийн хугацааг шинэ мессежээр алгасуулахгүй.
+
+Нэмэлт лог:
+
+- `message_enqueued`: шинэ ажил уу, давхардсан event үү гэдгийг `queueStatus` харуулна.
+- `processing_started`: дарааллын боловсруулалт эхэлсэн.
+- `retry_waiting`: дараагийн retry-ийн хугацааг хүлээж байна.
+- `queue_processing_failed`: provider рүү очихоос өмнөх storage/runtime алдаа; нууц/raw error message логт байхгүй.
+
+Нийтлэгдсэний дараа дараахыг браузерт нээж болно:
+
+https://chatbot-chimgee.anarbayr444.workers.dev/connection-check
+
+Энэ нь rate limit-тэй, зөвхөн унших шалгалт. Сервер дээр хадгалагдсан App Secret-ээр Page Token-ийн `appsecret_proof` HMAC үүсгэж Graph API-ийн `/me?fields=id`-г асууна. Token, proof, provider-ийн raw error text, бодит ID/нэрийг browser-т буцаахгүй, логт бичихгүй.
+
+- `meta.credentials: accepted`: Meta энэ credential pair-ийг унших хүсэлтэд зөвшөөрсөн.
+- `meta.pageMatches: true`: авсан ID нь хэрэглэгчийн Meta Setup зураг дахь Chimeg fashion Page ID `100228752830527`-той таарсан.
+- `pageMatches: false`: өөр Page/User Token байж болно; бодит ID-г хариунд ил гаргахгүй.
+- `credentials: rejected`: `httpStatus`, `metaCode`, `metaSubcode`-оор нягтал. Зөвхөн error code-оор Meta-ийн бүх шалтгааныг батлахгүй.
+- `missing`, `network_error`, `invalid_graph_version`, `invalid_provider_response`: дутуу тохиргоо эсвэл холболтын асуудлыг тусад нь ялгана.
+
+`accepted` ба `pageMatches: true` нь `pages_messaging` permission, webhook subscription, conversation routing, App Review эсвэл хэрэглэгч бодит хариу авсны баталгаа биш. Эцсийн баталгаа нь App-ийн админ/зөвшөөрөгдсөн тестийн хэрэглэгчээс шинэ мессеж илгээж Page-ээс reply хүлээн авах юм.

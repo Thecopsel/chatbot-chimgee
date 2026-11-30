@@ -1,5 +1,6 @@
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
+import { checkMetaConnection } from './connection-check.js';
 
 const MAX_BODY = 65536;
 const HISTORY_TTL = 30 * 60 * 1000;
@@ -71,7 +72,14 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'messenger-diagnostics-v1', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'messenger-recovery-v2', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
+      if (request.method === 'GET' && url.pathname === '/connection-check') {
+        if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Diagnostic rate limiter is not configured' });
+        const budget = await env.CHAT_RATE_LIMITER.limit({ key: 'read-only-meta-connection-check' });
+        if (!budget.success) return json(429, { error: 'Түр хүлээгээд дахин шалгана уу.' });
+        const meta = await checkMetaConnection(env, publicStore().pageId);
+        return json(200, { release: 'messenger-recovery-v2', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+      }
       if (request.method === 'GET' && url.pathname === '/api/store') return json(200, publicStore());
       if (request.method === 'GET' && url.pathname === '/api/topics') return json(200, catalog());
       if (request.method === 'GET' && url.pathname === '/webhook') {
@@ -140,7 +148,7 @@ export default {
 // One durable session per Page/sender, with persistent jobs and numeric-menu history.
 // SQLite-backed Durable Objects support the transactional KV API used here.
 export class MessengerSession {
-  constructor(state, env, fetcher = fetch) { this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); }
+  constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; }
   async fetch(request) {
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/enqueue') return json(404, { error: 'Not found' });
     const event = await request.json();
@@ -164,6 +172,10 @@ export class MessengerSession {
     // Existing queued work keeps its retry backoff instead of being accelerated.
     if (result.status === 'queued' && (result.wasEmpty || alarm === null)) await this.storage.setAlarm(now + 25);
     if (result.status === 'duplicate' && alarm === null) await this.storage.setAlarm(now + 25);
+    // Start work now as well as keeping a durable alarm for retries/restarts.
+    // waitUntil keeps the task alive after this quick enqueue response returns.
+    if (result.status !== 'busy' && typeof this.state.waitUntil === 'function') this.state.waitUntil(this.alarm());
+    report('message_enqueued', { queueStatus: result.status });
     return json(200, { status: result.status });
   }
 
@@ -182,7 +194,17 @@ export class MessengerSession {
     }
   }
   async alarm() {
+    if (this.processing) return this.processing;
+    this.processing = this.processOne().catch(async () => {
+      // Storage/setup errors occur outside the provider-send try block as well.
+      report('queue_processing_failed', { category: 'storage_or_runtime' }, 'error');
+      await this.storage.setAlarm(Date.now() + 5000);
+    }).finally(() => { this.processing = null; });
+    return this.processing;
+  }
+  async processOne() {
     const now = Date.now();
+    report('processing_started');
     const records = await this.storage.list({ prefix: 'message:' });
     for (const [key, record] of records) if (record.status !== 'queued' && record.expires <= now) await this.storage.delete(key);
     let context = await this.storage.get('context');
@@ -193,6 +215,20 @@ export class MessengerSession {
       return;
     }
     const [key, job] = jobs.entries().next().value;
+    if (job.nextAttemptAt && job.nextAttemptAt > now) {
+      await this.storage.setAlarm(job.nextAttemptAt);
+      report('retry_waiting');
+      return;
+    }
+    // Preserve retry timing for jobs written by the earlier deployment too.
+    if (job.attempts > 0 && !job.nextAttemptAt) {
+      const existingAlarm = await this.storage.getAlarm();
+      if (existingAlarm && existingAlarm > now) {
+        job.nextAttemptAt = existingAlarm;
+        await this.storage.put(key, job);
+        return;
+      }
+    }
     try {
       const message = (typeof job.event.message.quick_reply?.payload === 'string' ? job.event.message.quick_reply.payload : job.event.message.text || '').trim();
       const history = context?.history || [];
@@ -226,8 +262,9 @@ export class MessengerSession {
       const details = error instanceof MetaSendError ? { httpStatus: error.httpStatus, metaCode: error.code, metaSubcode: error.subcode } : { category: 'network_or_runtime' };
       report('reply_attempt_failed', { attempt: job.attempts, ...details }, 'warn');
       if (job.attempts < 4) {
+        job.nextAttemptAt = Date.now() + 30000 * 2 ** (job.attempts - 1);
         await this.storage.put(key, job);
-        await this.storage.setAlarm(now + 30000 * 2 ** (job.attempts - 1));
+        await this.storage.setAlarm(job.nextAttemptAt);
       } else {
         await this.storage.transaction(async txn => {
           await txn.put(`message:${job.event.message.mid}`, { status: 'failed', expires: now + DEDUP_TTL });

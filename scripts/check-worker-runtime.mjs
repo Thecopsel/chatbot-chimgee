@@ -36,6 +36,17 @@ try {
   assert.equal(health.messengerConfigured, true);
   const html = await (await mf.dispatchFetch('https://example.test/')).text();
   assert.match(html, /Chimeg Fashion/);
+  for (const path of ['/privacy.html', '/data-deletion.html']) {
+    let target = `https://example.test${path}`;
+    let page;
+    for (let i = 0; i < 5; i++) {
+      page = await mf.dispatchFetch(target);
+      if (![301, 302, 307, 308].includes(page.status)) break;
+      target = new URL(page.headers.get('Location'), target).href;
+    }
+    assert.equal(page.status, 200, path);
+    assert.match(await page.text(), /9912 9016/);
+  }
   const challenge = await mf.dispatchFetch('https://example.test/webhook?hub.mode=subscribe&hub.verify_token=local-test-verify&hub.challenge=real-runtime-test');
   assert.equal(challenge.status, 200);
   assert.equal(await challenge.text(), 'real-runtime-test');

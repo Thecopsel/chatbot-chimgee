@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 
-const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const files = { '/privacy': ['privacy.html', 'text/html; charset=utf-8'], '/privacy.html': ['privacy.html', 'text/html; charset=utf-8'], '/data-deletion': ['data-deletion.html', 'text/html; charset=utf-8'], '/data-deletion.html': ['data-deletion.html', 'text/html; charset=utf-8'], '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
 
 export function validSignature(raw, signature, secret) {
   if (!secret || !/^sha256=[a-f0-9]{64}$/.test(signature || '')) return false;

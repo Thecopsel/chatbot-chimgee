@@ -98,3 +98,14 @@ Verify and save хийсний дараа Chimeg Fashion Page-ийг холбо�
 - Вэб чат IP бүрд 20 хүсэлт/60 секунд гэсэн Cloudflare rate-limit binding ашиглана. Энэ нь дэлхийн бүх байршлын хатуу нийлбэр quota биш.
 - Хэрэглэгчийн мессеж/чатын түүх Cloudflare хадгалалт, Meta-гаар дамжина. Privacy policy, data deletion болон Meta-ийн шаардлага, хадгалалтын бодлогыг нийтэд ашиглахаас өмнө тохируул.
 - Дэлгүүрийн үнэ/үлдэгдэл, захиалга/төлбөрийн бодит системтэй холбогдоогүй. Үйлчилгээ, бэлэн байдал, хугацааг баталгаагүйгээр амлахгүй.
+
+## App Review-ийн нийтэд нээлттэй хуудсууд
+
+GitHub-ийн main шинэчлэгдээд Cloudflare build амжилттай дууссаны дараа дараах хаягуудыг нээж шалгана:
+
+- Privacy policy URL: https://chatbot-chimgee.anarbayr444.workers.dev/privacy.html
+- User data deletion instructions URL: https://chatbot-chimgee.anarbayr444.workers.dev/data-deletion.html
+
+Эдгээр хуудсыг нэвтрэлтгүйгээр авах боломжтой. App settings → Basic хэсэгт өөрийн 1024×1024 App icon, бодит үйл ажиллагаанд тохирох Category-ийг мөн бөглөнө. Бодлого нийтэлсэн нь Meta-ийн business verification, App Review эсвэл account restriction-ийг автоматаар шийдэхгүй.
+
+2026-11-30-нд хэрэглэгчийн өгсөн Cloudflare build log нь дээрх workers.dev хаягт deploy амжилттай болсон гэж мэдээлсэн. Эндээс уг хаягийг шалгах оролдлогыг орчны network policy хаасан тул шинэ build болон хуудсууд нийтэд нээгдсэнийг браузерт дахин шалгана.

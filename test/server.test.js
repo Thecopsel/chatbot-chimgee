@@ -80,3 +80,16 @@ test('public shop endpoint exposes only supplied business data, not research int
   assert.deepEqual(store.products, []);
   assert.equal(store.provenance, undefined);
 });
+
+test('serves public privacy and data deletion instructions with actual contact and retention information', async t => {
+  const url = await server(t);
+  const privacy = await fetch(`${url}/privacy.html`);
+  assert.equal(privacy.status, 200);
+  const text = await privacy.text();
+  assert.match(text, /9912 9016/);
+  assert.match(text, /30 минут/);
+  assert.match(text, /24 цаг/);
+  const deletion = await fetch(`${url}/data-deletion.html`);
+  assert.equal(deletion.status, 200);
+  assert.match(await deletion.text(), /автомат устгалын товч биш/);
+});

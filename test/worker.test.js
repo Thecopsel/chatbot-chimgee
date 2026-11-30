@@ -109,3 +109,13 @@ test('quick reply payload retains full topic name and unsupported attachments re
   db.clearAlarm(); await session.alarm();
   assert.match(sent[1].message.text, /текстээр/);
 });
+
+test('Worker routes public policy pages and their clean URLs to assets', async () => {
+  const paths = [];
+  const env = { ASSETS: { fetch: async request => { paths.push(new URL(request.url).pathname); return new Response('policy page'); } } };
+  for (const path of ['/privacy', '/privacy.html', '/data-deletion', '/data-deletion.html']) {
+    const response = await worker.fetch(request(path), env);
+    assert.equal(response.status, 200);
+  }
+  assert.equal(paths.length, 4);
+});

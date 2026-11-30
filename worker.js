@@ -65,7 +65,7 @@ export default {
         }
         return json(403, { error: 'Webhook баталгаажуулалт амжилтгүй.' });
       }
-      if (request.method === 'GET' && ['/', '/app.js', '/style.css'].includes(url.pathname)) {
+      if (request.method === 'GET' && ['/', '/app.js', '/style.css', '/privacy', '/privacy.html', '/data-deletion', '/data-deletion.html'].includes(url.pathname)) {
         if (!env.ASSETS) return json(503, { error: 'Static assets are not configured' });
         const response = await env.ASSETS.fetch(request);
         const secured = new Response(response.body, response);

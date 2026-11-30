@@ -18,9 +18,12 @@
     "researchStatus": "Facebook HTTP CONNECT 403: environment network policy denies destination. No Page posts or About information retrieved.",
     "contactSource": "Хэрэглэгчийн өгсөн Mobile 9912 9016 болон Kharkhorum Plaza хаяг, 2026-11-29",
     "establishedYearSource": "Хэрэглэгчийн өгсөн “2015 оноос” танилцуулга, 2026-11-29",
-    "pageIdSource": "Хэрэглэгчийн Meta Messenger API Setup зураг дахь Chimeg fashion Page ID, 2026-11-30"
+    "pageIdSource": "Хэрэглэгчийн Meta Messenger API Setup зураг дахь Chimeg fashion Page ID, 2026-11-30",
+    "websiteSource": "Хэрэглэгч chimegee.mn-ийг албан ёсны сайт гэж баталсан, 2026-11-30"
   },
   "phoneType": "Mobile",
   "establishedYear": 2015,
-  "pageId": "100228752830527"
+  "pageId": "100228752830527",
+  "website": "https://chimegee.mn/",
+  "generalKnowledgeEnabled": false
 }

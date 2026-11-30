@@ -78,7 +78,7 @@ Meta App ID: `1879869440098166`. Messenger API Settings → Configure webhooks:
 - Callback URL: CLI-ээс гарсан Worker HTTPS хаягийн араас `/webhook`.
 - Verify token: Worker Secret-д тохируулсан ижил утга.
 
-Verify and save хийсний дараа Chimeg Fashion Page-ийг холбоод `messages` event-д subscribe хийнэ. Туршигч/админ account-аар “utas hed wee”, “Цэс”, дараа нь цэсний дугаараа илгээн шалга. Энэ шалгалт болон Meta-ийн бодит reply ирсэн тохиолдолд л холболт ажилласан гэж үзнэ. Нийт хэрэглэгчдэд Meta-ийн шаардсан permissions/review/Live тохиргоог гүйцээнэ.
+Verify and save хийсний дараа Chimeg Fashion Page-ийг холбоод `messages` event-д subscribe хийнэ. Туршигч/админ account-аар “utas hed wee”, “Цэс”, дараа нь цэсний товчоо сонгон шалга. Энэ шалгалт болон Meta-ийн бодит reply ирсэн тохиолдолд л холболт ажилласан гэж үзнэ. Нийт хэрэглэгчдэд Meta-ийн шаардсан permissions/review/Live тохиргоог гүйцээнэ.
 
 ## Өгөгдөл нэмэх, шинэчлэх
 
@@ -112,7 +112,7 @@ GitHub-ийн main шинэчлэгдээд Cloudflare build амжилттай 
 
 ## Messenger хариу өгөхгүй үед оношлох
 
-Одоогийн `/health` нь `release: messenger-diagnostics-v1` болон `checks` нэртэй нууц утгагүй boolean талбаруудтай. Энэ release харагдахгүй бол GitHub-ийн шинэ commit-ийг Cloudflare хараахан deploy хийгээгүй байж болно.
+Одоогийн `/health` нь `release: shop-conversation-v3` болон `checks` нэртэй нууц утгагүй boolean талбаруудтай. Энэ release харагдахгүй бол GitHub-ийн шинэ commit-ийг Cloudflare хараахан deploy хийгээгүй байж болно.
 
 - `verifyToken`, `appSecret`, `pageAccessToken`: Workers Secrets байгаа эсэх.
 - `messageSessions`: Durable Object binding.
@@ -156,3 +156,7 @@ https://chatbot-chimgee.anarbayr444.workers.dev/connection-check
 - `missing`, `network_error`, `invalid_graph_version`, `invalid_provider_response`: дутуу тохиргоо эсвэл холболтын асуудлыг тусад нь ялгана.
 
 `accepted` ба `pageMatches: true` нь `pages_messaging` permission, webhook subscription, conversation routing, App Review эсвэл хэрэглэгч бодит хариу авсны баталгаа биш. Эцсийн баталгаа нь App-ийн админ/зөвшөөрөгдсөн тестийн хэрэглэгчээс шинэ мессеж илгээж Page-ээс reply хүлээн авах юм.
+
+## Дэлгүүрийн харилцааны шинэчлэл — shop-conversation-v3
+
+80 худалдааны сэдэв идэвхтэй; 128 ерөнхий сэдэв устгалгүй түр хаалттай. Бүх 80 сэдвийн найруулгыг `data/customer-replies.js`-д засна. Албан ёсны вэбсайт `data/store.json` дахь `website`: https://chimegee.mn/. Ердийн хариулт цэс, дугаарласан жагсаалт давтахгүй; зөвхөн шаардлагатай үед товч санал болгоно. Контекстийн `choices`, `topicId` metadata-г `conversation.js` шалгаж хадгална. Хүлээгдэж буй хуучин, хараахан илгээгээгүй хариуг шинэ хувилбараар дахин боловсруулна; илгээсэн хэсгийг давтахгүй.

@@ -37,7 +37,7 @@ async function incoming(mid, text) {
 }
 try {
   const health = await (await mf.dispatchFetch('https://example.test/health')).json();
-  assert.equal(health.topicCount, 208);
+  assert.equal(health.topicCount, 80);
   assert.equal(health.messengerConfigured, true);
   const connection = await (await mf.dispatchFetch('https://example.test/connection-check')).json();
   assert.equal(connection.meta.credentials, 'accepted');
@@ -66,7 +66,7 @@ try {
   assert.match(sent[0].message.text, /Chimeg Fashion/);
   await incoming('choice', '1');
   await waitForCount(2);
-  assert.match(sent[1].message.text, /^Дэлгүүрийн мэдээлэл/);
+  assert.match(sent[1].message.text, /Манай дэлгүүрийн талаар/);
   await new Promise(resolve => setTimeout(resolve, 2000));
   await incoming('after-cleanup-scheduled', 'утас');
   await waitForCount(3, 50);
@@ -80,5 +80,5 @@ try {
   }
   const limited = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
   assert.equal(limited.status, 429);
-  console.log('Actual workerd checks passed: bundled assets, 208 topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit. Meta delivery mocked; no public deployment.');
+  console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit. Meta delivery mocked; no public deployment.');
 } finally { await mf.dispose(); }

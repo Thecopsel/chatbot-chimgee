@@ -72,11 +72,11 @@ fetch('/api/topics').then(response => {
 }).then(data => {
   catalog = data.categories;
   status.textContent = '● Мэдээллийн сан';
-  document.querySelector('#topic-count').textContent = `${data.shopTopicCount} дэлгүүрийн + ${data.topicCount - data.shopTopicCount} ерөнхий сэдэв`;
+  document.querySelector('#topic-count').textContent = `${data.topicCount} сэдэв`;
   renderCatalog();
 }).catch(() => { status.textContent = 'Холболтгүй'; catalogNode.textContent = 'Сэдвүүдийг ачаалж чадсангүй. Хуудсыг шинэчилж оролдоорой.'; });
 search.addEventListener('input', renderCatalog);
-showSuggestions(['Дээлийн загвар, төрлүүд', 'Бүтээгдэхүүний үнэ', 'Размер ба хэмжээс', 'Захиалга өгөх', 'Оёдлын салоны асуултууд', 'Ерөнхий мэдээлэл']);
+showSuggestions(['Дээлийн загвар, төрлүүд', 'Бүтээгдэхүүний үнэ', 'Размер ба хэмжээс', 'Захиалга өгөх', 'Оёдлын салоны асуултууд']);
 form.addEventListener('submit', async event => {
   event.preventDefault();
   const message = input.value.trim();
@@ -84,7 +84,7 @@ form.addEventListener('submit', async event => {
   setBusy(true);
   add('user', message);
   input.value = '';
-  const reply = add('assistant', 'Хариулт хайж байна…');
+  const reply = add('assistant', 'Түр хүлээнэ үү…');
   try {
     const response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, history }), signal: AbortSignal.timeout(15000) });
     const data = await response.json();
@@ -92,9 +92,9 @@ form.addEventListener('submit', async event => {
     reply.textContent = data.reply;
     status.textContent = '● Мэдээллийн сан';
     showSuggestions(data.suggestions || ['Цэс']);
-    history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply.slice(0, 4000) }].slice(-12);
+    history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply.slice(0, 4000), choices: data.suggestions || [], ...(data.topicId ? { topicId: data.topicId } : {}) }].slice(-12);
   } catch (error) {
-    reply.textContent = error.name === 'TimeoutError' ? 'Хариу удаж байна. Дахин оролдоно уу.' : error.message;
+    reply.textContent = error.name === 'TimeoutError' ? 'Хариу удаж байна. Та дахин оролдоно уу.' : ['TypeError', 'SyntaxError'].includes(error.name) ? 'Одоогоор холбогдож чадсангүй. Та интернетээ шалгаад дахин оролдоорой.' : error.message;
     if (!input.value) input.value = message;
   } finally {
     setBusy(false);
@@ -108,7 +108,7 @@ input.addEventListener('keydown', event => {
 clear.addEventListener('click', () => {
   history = [];
   messages.replaceChildren();
-  showSuggestions(['Дээлийн загвар, төрлүүд', 'Бүтээгдэхүүний үнэ', 'Размер ба хэмжээс', 'Захиалга өгөх', 'Оёдлын салоны асуултууд', 'Ерөнхий мэдээлэл']);
+  showSuggestions(['Дээлийн загвар, төрлүүд', 'Бүтээгдэхүүний үнэ', 'Размер ба хэмжээс', 'Захиалга өгөх', 'Оёдлын салоны асуултууд']);
   add('assistant', 'Шинэ яриа эхэллээ. Сэдвээ сонгох эсвэл асуултаа бичээрэй.');
   input.focus();
 });

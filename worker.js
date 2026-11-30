@@ -1,3 +1,4 @@
+import { historyFrom, assistantTurn } from './conversation.js';
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 import { checkMetaConnection } from './connection-check.js';
@@ -59,26 +60,17 @@ function validEvent(event) {
     && !event.message?.is_echo && typeof event.message?.mid === 'string' && event.message.mid.length > 0 && event.message.mid.length <= 512
     && (typeof event.message.text === 'string' || Array.isArray(event.message.attachments));
 }
-function historyFrom(value) {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 20) throw new Error('history');
-  return value.map(item => {
-    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || item.content.length > 4000) throw new Error('history');
-    return { role: item.role, content: item.content };
-  });
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'messenger-recovery-v2', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-conversation-v3', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
       if (request.method === 'GET' && url.pathname === '/connection-check') {
         if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Diagnostic rate limiter is not configured' });
         const budget = await env.CHAT_RATE_LIMITER.limit({ key: 'read-only-meta-connection-check' });
         if (!budget.success) return json(429, { error: 'Түр хүлээгээд дахин шалгана уу.' });
         const meta = await checkMetaConnection(env, publicStore().pageId);
-        return json(200, { release: 'messenger-recovery-v2', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+        return json(200, { release: 'shop-conversation-v3', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
       }
       if (request.method === 'GET' && url.pathname === '/api/store') return json(200, publicStore());
       if (request.method === 'GET' && url.pathname === '/api/topics') return json(200, catalog());
@@ -90,20 +82,20 @@ export default {
         return json(403, { error: 'Webhook баталгаажуулалт амжилтгүй.' });
       }
       if (request.method === 'GET' && ['/', '/app.js', '/style.css', '/privacy', '/privacy.html', '/data-deletion', '/data-deletion.html'].includes(url.pathname)) {
-        if (!env.ASSETS) return json(503, { error: 'Static assets are not configured' });
+        if (!env.ASSETS) return json(503, { error: 'Хуудас одоогоор нээгдэхгүй байна. Та түр хүлээгээд дахин оролдоно уу.' });
         const response = await env.ASSETS.fetch(request);
         const secured = new Response(response.body, response);
         for (const [name, value] of Object.entries(headers)) secured.headers.set(name, value);
         return secured;
       }
-      if (request.method !== 'POST' || !['/api/chat', '/webhook'].includes(url.pathname)) return json(404, { error: 'Олдсонгүй.' });
+      if (request.method !== 'POST' || !['/api/chat', '/webhook'].includes(url.pathname)) return json(404, { error: 'Хүссэн мэдээлэл олдсонгүй. Та үндсэн хуудас руу буцаж оролдоно уу.' });
       const raw = await readBody(request);
       if (url.pathname === '/webhook' && !await verifySignature(raw, request.headers.get('x-hub-signature-256'), env.META_APP_SECRET)) {
         report('webhook_signature_rejected', { appSecretConfigured: Boolean(env.META_APP_SECRET) }, 'warn');
         return json(403, { error: 'Invalid signature' });
       }
       let body;
-      try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return json(400, { error: 'JSON хүсэлт шаардлагатай.' }); }
+      try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return json(400, { error: 'Таны хүсэлтийг уншиж чадсангүй. Хуудсаа шинэчлээд дахин оролдоно уу.' }); }
       if (url.pathname === '/webhook') {
         if (!ready(env) || !env.MESSAGE_SESSIONS) {
           report('messenger_not_configured', { checks: configurationChecks(env) }, 'warn');
@@ -130,17 +122,17 @@ export default {
         report('webhook_received', { acceptedEvents, ignoredEvents, standbyEvents });
         return json(200, { received: true, acceptedEvents, ignoredEvents, standbyEvents });
       }
-      if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Chat rate limiter is not configured' });
+      if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Түр саатал гарлаа. Та хэсэг хүлээгээд дахин оролдоорой.' });
       const { success } = await env.CHAT_RATE_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'local-development' });
       if (!success) return json(429, { error: 'Түр хүлээгээд дахин оролдоно уу.' });
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json(400, { error: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.' });
       let history;
-      try { history = historyFrom(body.history); } catch { return json(400, { error: 'Чатын түүхийн формат буруу байна.' }); }
+      try { history = historyFrom(body.history); } catch { return json(400, { error: 'Өмнөх яриаг тань сэргээж чадсангүй. Та чатаа цэвэрлээд дахин оролдоорой.' }); }
       return json(200, answer(body.message.trim(), history));
     } catch (error) {
       if (error instanceof RangeError) return json(413, { error: 'Хүсэлт хэт том байна.' });
       console.error('Worker request failed; check runtime configuration.');
-      return json(500, { error: 'Серверийн алдаа гарлаа.' });
+      return json(500, { error: 'Түр саатал гарлаа. Та хэсэг хүлээгээд дахин оролдоорой.' });
     }
   }
 };
@@ -233,13 +225,14 @@ export class MessengerSession {
       const message = (typeof job.event.message.quick_reply?.payload === 'string' ? job.event.message.quick_reply.payload : job.event.message.text || '').trim();
       const history = context?.history || [];
       // Save the response before delivery so retries retain exactly the same menu/context.
-      if (!job.result) {
+      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 3)) {
         job.message = message;
         job.result = !message && job.event.message.attachments
-          ? { reply: 'Одоогоор зураг, дуу, файл боловсруулахгүй. Асуултаа текстээр бичих эсвэл “Цэс” гэж илгээгээрэй.', suggestions: ['Цэс'] }
+          ? { reply: 'Одоогоор зураг, дуу, файлыг уншиж тайлбарлах боломжгүй байна. Та асуултаа текстээр бичиж эсвэл “Цэс” гэж илгээгээрэй.', suggestions: ['Цэс'] }
           : (!message || message.length > 4000)
             ? { reply: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.', suggestions: ['Цэс'] }
             : answer(message, history);
+        job.result.responseVersion = 3;
         await this.storage.put(key, job);
       }
       const chars = Array.from(job.result.reply);
@@ -251,7 +244,7 @@ export class MessengerSession {
         await this.storage.put(key, job);
       }
       await this.storage.transaction(async txn => {
-        if (job.message && job.message.length <= 4000) await txn.put('context', { at: now, history: [...history, { role: 'user', content: job.message }, { role: 'assistant', content: job.result.reply.slice(0, 4000) }].slice(-12) });
+        if (job.message && job.message.length <= 4000) await txn.put('context', { at: now, history: [...history, { role: 'user', content: job.message }, assistantTurn(job.result)].slice(-12) });
         await txn.put(`message:${job.event.message.mid}`, { status: 'done', expires: now + DEDUP_TTL });
         await txn.delete(key);
       });

@@ -1,3 +1,4 @@
+import { historyFrom, assistantTurn } from './conversation.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -12,15 +13,6 @@ export function validSignature(raw, signature, secret) {
   if (!secret || !/^sha256=[a-f0-9]{64}$/.test(signature || '')) return false;
   const expected = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
   return timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
-}
-
-function historyFrom(value) {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 20) throw new Error('invalid history');
-  return value.map(item => {
-    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || item.content.length > 4000) throw new Error('invalid history');
-    return { role: item.role, content: item.content };
-  });
 }
 
 export function createApp(config = process.env, fetcher = fetch) {
@@ -46,7 +38,7 @@ export function createApp(config = process.env, fetcher = fetch) {
     const id = event.sender.id;
     const message = (typeof event.message.quick_reply?.payload === 'string' ? event.message.quick_reply.payload : event.message.text || '').trim();
     if (!message && event.message.attachments) {
-      await sendMessenger(id, 'Одоогоор зураг, дуу, файл боловсруулахгүй. Асуултаа текстээр бичих эсвэл “Цэс” гэж илгээгээрэй.', ['Цэс']);
+      await sendMessenger(id, 'Одоогоор зураг, дуу, файлыг уншиж тайлбарлах боломжгүй байна. Та асуултаа текстээр бичиж эсвэл “Цэс” гэж илгээгээрэй.', ['Цэс']);
       return;
     }
     if (!message || message.length > 4000) {
@@ -62,7 +54,7 @@ export function createApp(config = process.env, fetcher = fetch) {
       const chars = Array.from(result.reply);
       for (let i = 0; i < chars.length; i += 1900) await sendMessenger(id, chars.slice(i, i + 1900).join(''), i + 1900 >= chars.length ? result.suggestions : []);
       if (conversations.size >= 1000) conversations.delete(conversations.keys().next().value);
-      conversations.set(id, { at: now, history: [...history, { role: 'user', content: message }, { role: 'assistant', content: result.reply.slice(0, 4000) }].slice(-12) });
+      conversations.set(id, { at: now, history: [...history, { role: 'user', content: message }, assistantTurn(result)].slice(-12) });
     } catch {
       console.error('Messenger reply failed; check provider access and configuration.');
       await sendMessenger(id, 'Одоогоор хариулахад алдаа гарлаа. Түр хүлээгээд дахин оролдоно уу.').catch(() => {});
@@ -91,7 +83,7 @@ export function createApp(config = process.env, fetcher = fetch) {
         }
         return json(403, { error: 'Webhook баталгаажуулалт амжилтгүй.' });
       }
-      if (req.method !== 'POST' || !['/api/chat', '/webhook'].includes(url.pathname)) return json(404, { error: 'Олдсонгүй.' });
+      if (req.method !== 'POST' || !['/api/chat', '/webhook'].includes(url.pathname)) return json(404, { error: 'Хүссэн мэдээлэл олдсонгүй. Та үндсэн хуудас руу буцаж оролдоно уу.' });
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -102,7 +94,7 @@ export function createApp(config = process.env, fetcher = fetch) {
       const raw = Buffer.concat(chunks);
       if (url.pathname === '/webhook' && !validSignature(raw, req.headers['x-hub-signature-256'], config.META_APP_SECRET)) return json(403, { error: 'Invalid signature' });
       let body;
-      try { body = JSON.parse(raw.toString()); } catch { return json(400, { error: 'JSON хүсэлт шаардлагатай.' }); }
+      try { body = JSON.parse(raw.toString()); } catch { return json(400, { error: 'Таны хүсэлтийг уншиж чадсангүй. Хуудсаа шинэчлээд дахин оролдоно уу.' }); }
       if (url.pathname === '/webhook') {
         if (!messengerReady) return json(503, { error: 'Messenger is not configured' });
         if (body?.object !== 'page') return json(404, { error: 'Not a page event' });
@@ -131,11 +123,11 @@ export function createApp(config = process.env, fetcher = fetch) {
       limits.set(ip, bucket);
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json(400, { error: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.' });
       let history;
-      try { history = historyFrom(body.history); } catch { return json(400, { error: 'Чатын түүхийн формат буруу байна.' }); }
+      try { history = historyFrom(body.history); } catch { return json(400, { error: 'Өмнөх яриаг тань сэргээж чадсангүй. Та чатаа цэвэрлээд дахин оролдоорой.' }); }
       try { return json(200, await answer(body.message.trim(), history)); }
-      catch { return json(502, { error: 'Хариулт боловсруулахад алдаа гарлаа. Дахин оролдоно уу.' }); }
+      catch { return json(502, { error: 'Одоогоор хариу өгөхөд саатал гарлаа. Та түр хүлээгээд дахин оролдоорой.' }); }
     } catch {
-      if (!res.headersSent) json(500, { error: 'Серверийн алдаа гарлаа.' });
+      if (!res.headersSent) json(500, { error: 'Түр саатал гарлаа. Та хэсэг хүлээгээд дахин оролдоорой.' });
       else res.end();
     }
   });

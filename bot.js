@@ -1,10 +1,17 @@
-import { categories, topics } from './data/knowledge.js';
+import { categories as libraryCategories, topics as libraryTopics } from './data/knowledge.js';
 import { shopAnswer, shopCategories, publicStore } from './data/shop.js';
+
+const generalEnabled = publicStore().generalKnowledgeEnabled === true;
+const topics = libraryTopics.filter(topic => generalEnabled || topic.shop);
+const categories = libraryCategories.filter(category => topics.some(topic => topic.category === category.id));
+const hiddenTopics = libraryTopics.filter(topic => !generalEnabled && !topic.shop);
+
 
 const transliteration = { а:'a', б:'b', в:'v', г:'g', д:'d', е:'e', ё:'yo', ж:'j', з:'z', и:'i', й:'i', к:'k', л:'l', м:'m', н:'n', о:'o', ө:'o', п:'p', р:'r', с:'s', т:'t', у:'u', ү:'u', ф:'f', х:'h', ц:'ts', ч:'ch', ш:'sh', щ:'sh', ъ:'', ы:'y', ь:'', э:'e', ю:'yu', я:'ya' };
 export const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[а-яёөү]/g, letter => transliteration[letter]).replace(/w/g, 'v').replace(/kh/g, 'h').replace(/[^a-z0-9%]+/g, ' ').trim().replace(/\s+/g, ' ');
 const stop = new Set('vee veee bnu bn bgaa yuma yum yuum uuu yu ve be yaj bi nadad tuhai gej boloh bol bas baina bna ogooch uguuch hiih hii yah baina uu u ii iin yn nii niiig iig bolon ba n tuunii'.split(' '));
 const tokens = text => normalize(text).split(' ').filter(token => token && !stop.has(token));
+const hiddenNames = new Set([...hiddenTopics.map(topic => normalize(topic.title)), ...libraryCategories.filter(category => !categories.includes(category)).map(category => normalize(category.title))]);
 const suffix = /^(?:ond|end|and|und|aa|ee|oo|uu|gaa|gee|goo|guu|iin|yn|nii|iig|g|ig|tai|tei|toi|gui|d|t|aar|eer|oor|uur|aas|ees|oos|uus|na|ne|san|sen|son|son|h|ah|eh|oh|uh|aad|eed|ood|uud|ud|nuud|nuudiig|iinhee|niihaa)$/;
 function sameWord(word, alias) {
   return word === alias || ((alias.length >= 4 || alias === 'ug') && word.startsWith(alias) && suffix.test(word.slice(alias.length)));
@@ -38,31 +45,50 @@ const labels = topics.map(topic => ({ topic, labels: [topic.title, ...topic.alia
 // Index static text once, keeping per-request work within a small CPU budget.
 for (const item of labels) score('', item.labels);
 for (const category of categories) score('', category.aliases);
+for (const topic of hiddenTopics) score('', topic.aliases);
 const menuCommands = new Set(['menu', 'tses', 'tses harah', 'buh sedev', 'sedevuud', 'ehleh', 'start', 'help', 'tuslamj', 'songolt', 'tsesruu butsah', 'butsa h', 'butsah', 'home', 'sedevuudiig haruul']);
 const followupCommands = new Set(['delgerengui', 'delgeruul', 'jish ee', 'jishee', 'dahin tailbarla', 'iluu medeelel']);
 const greetingCommands = new Set(['sain uu', 'sain baina uu', 'snu', 'sn uu', 'hi', 'hello', 'sainu', 'sain bnu', 'mend']);
-const categoryChoices = () => [...shopCategories.map(({ title }) => title), 'Ерөнхий мэдээлэл'];
+const categoryChoices = () => [...shopCategories.map(({ title }) => title), ...(generalEnabled ? ['Ерөнхий мэдээлэл'] : [])];
 const generalCategories = categories.filter(category => !shopCategories.some(shop => shop.id === category.id));
 function make(reply, suggestions = [], kind = 'answer', extra = {}) {
   const choices = [...new Set(suggestions)].slice(0, 16);
-  return { mode: 'local', kind, reply: reply + (choices.length ? `\n\nТанд хэрэгтэй сэдвээ нэр эсвэл дугаараар сонгоорой:\n${choices.map((title, i) => `${i + 1}. ${title}`).join('\n')}` : ''), suggestions: choices, ...extra };
+  return { mode: 'local', responseVersion: 3, kind, reply: reply.trim(), suggestions: choices, ...extra };
 }
-function menu(prefix = `Сайн байна уу! 🌿 ${publicStore().name || 'Манай Page'}-д тавтай морил.\n${publicStore().description}\nЗагвар, утас, хаяг, размер, захиалга, оёдлын салон, арчилгааны сэдвээс сонгоорой.`) {
+function menu(prefix = 'Сайн байна уу! Chimeg Fashion-д тавтай морил. 🌿\n\nТа дээл, хувцас, размер эсвэл захиалгын талаар юуг тодруулахыг хүсэж байна вэ?') {
   return make(prefix, categoryChoices(), 'menu');
 }
-function generalMenu() {
-  return make('Ерөнхий мэдээллийн сан. Энэ хэсэг нь дэлгүүрийн бүтээгдэхүүний мэдээллээс тусдаа бэлэн зөвлөгөө юм.', generalCategories.map(category => category.title), 'menu');
+function outOfScope() {
+  return make('Энэ чат Chimeg Fashion-ийн дээл, хувцас болон захиалгын лавлагаанд тусалдаг.\n\nТа сонирхсон загвар, хэмжээс эсвэл үйлчилгээний талаар асуугаарай.', ['Дээл ба хувцас', 'Захиалга өгөх'], 'out_of_scope');
 }
+function generalMenu() {
+  if (!generalEnabled) return outOfScope();
+  return make('Та ямар сэдвийн талаар мэдэхийг хүсэж байна вэ?', generalCategories.map(category => category.title), 'menu');
+}
+const categoryPrompts = {
+  shop: 'Манай дэлгүүрийн талаар юуг тодруулахыг хүсэж байна вэ?',
+  clothes: 'Та ямар зориулалтын хувцас сонирхож байна вэ? Танд ойр сонголтыг доороос сонгож болно.',
+  styles: 'Та уламжлалт, орчин үеийн эсвэл өөр төрлийн дээл сонирхож байна уу? Загварын төрлүүдээс сонгож болно.',
+  details: 'Танд хувцасны аль хийц, хослолын талаар тайлбар хэрэгтэй байна вэ?',
+  sizes: 'Хэмжээсээ авах эсвэл размер сонгоход тань тусалъя. Аль хэсгийг тодруулах вэ?',
+  orders: 'Захиалга, төлбөр, хүргэлтийн талаар юуг мэдэхийг хүсэж байна вэ?',
+  salon: 'Оёдлын захиалгын талаар асуугаарай. Та аль хэсгийг тодруулахыг хүсэж байна вэ?',
+  fitting: 'Өмсгөл, хэмжилтэд бэлтгэхэд тань тусалъя. Аль талаар мэдэхийг хүсэж байна вэ?',
+  alterations: 'Та хувцасныхаа аль хэсгийг засуулахыг хүсэж байна вэ? Тухайн ажлын боломжийг зөвлөхтэй баталгаажуулна.',
+  care: 'Хувцсаа зөв арчлахад тань тусалъя. Аль талаар зөвлөгөө хэрэгтэй байна вэ?'
+};
 function categoryMenu(category) {
-  return make(`${category.title}\nДоорх сэдвээс сонгоорой.`, topics.filter(topic => topic.category === category.id).map(topic => topic.title), 'category', { category: category.id });
+  return make(categoryPrompts[category.id] || `Та ${category.title} сэдвийн аль хэсгийг тодруулахыг хүсэж байна вэ?`, topics.filter(topic => topic.category === category.id).map(topic => topic.title), 'category', { category: category.id });
 }
 function topicAnswer(topic) {
-  return make(`${topic.title}\n\n${topic.shop ? shopAnswer(topic) : topic.answer}`, [...topics.filter(item => item.category === topic.category && item.id !== topic.id).slice(0, 3).map(item => item.title), 'Цэс'], 'answer', { topicId: topic.id });
+  return make(topic.shop ? shopAnswer(topic) : topic.answer, [], 'answer', { topicId: topic.id });
 }
-function lastAssistant(history) { return history.findLast(item => item.role === 'assistant')?.content || ''; }
+function lastAssistantMessage(history) { return history.findLast(item => item.role === 'assistant'); }
+function lastAssistant(history) { return lastAssistantMessage(history)?.content || ''; }
 function priorTopic(history) {
-  const title = lastAssistant(history).split('\n')[0];
-  return topicByTitle.get(normalize(title));
+  const message = lastAssistantMessage(history);
+  if (message?.topicId) return topics.find(topic => topic.id === message.topicId);
+  return topicByTitle.get(normalize(lastAssistant(history).split('\n')[0]));
 }
 function editDistanceOne(a, b) {
   if (a === b) return true;
@@ -136,17 +162,18 @@ function calculations(message) {
 
 export function answer(message, history = []) {
   const query = normalize(message);
+  if (hiddenNames.has(query)) return outOfScope();
   if (menuCommands.has(query)) return menu();
   if (['eronhii medeelel', 'general', 'buh angilal'].includes(query)) return generalMenu();
   if (/^\d{1,2}$/.test(query)) {
-    const choices = [...lastAssistant(history).matchAll(/^\d+\. (.+)$/gm)].map(match => match[1]);
+    const choices = lastAssistantMessage(history)?.choices || [...lastAssistant(history).matchAll(/^\d+\. (.+)$/gm)].map(match => match[1]);
     const selected = choices[Number(query) - 1];
     if (selected) return answer(selected);
-    return make('Энэ дугаар өмнөх сонголтод алга байна. Та “Цэс” гэж бичээд сэдвээ дахин сонгоорой.', ['Цэс'], 'clarification');
+    return make('Өмнөх сонголтыг тань тодорхойлж чадсангүй. Та сэдвийн нэрээ бичих эсвэл “Цэс” гэж илгээгээрэй.', ['Цэс'], 'clarification');
   }
   if (greetingCommands.has(query)) return menu();
   if (['bayarlalaa', 'bayrlalaa', 'thanks', 'thank you', 'mash ih bayarlalaa'].includes(query)) return make('Танд тусалсандаа баяртай байна. Өөр сэдэв сонирхвол асуугаарай.', ['Цэс']);
-  if (['chi hen be', 'chi yu hiij chadah ve', 'yu hiij chadah ve', 'chinii bolomj', 'tanii bolomj'].includes(query)) return menu();
+  if (['chi hen be', 'chi yu hiij chadah ve', 'yu hiij chadah ve', 'chinii bolomj', 'tanii bolomj'].includes(query)) return menu('Би Chimeg Fashion-ийн автомат туслах. Дээл, хувцас, хэмжээс болон захиалгын лавлагаанд тусална.\n\nТа юуг тодруулахыг хүсэж байна вэ?');
   const topic = topicByTitle.get(query);
   if (topic) return topicAnswer(topic);
   const category = categoryByTitle.get(query);
@@ -154,9 +181,9 @@ export function answer(message, history = []) {
   const previous = priorTopic(history);
   if (followupCommands.has(query)) {
     if (!previous) return make('Аль сэдвийн талаар дэлгэрүүлэх вэ? Сэдвийн нэр эсвэл бүтэн асуултаа бичээрэй.', categoryChoices(), 'clarification');
-    return make(`${previous.title}\n\n${previous.shop ? shopAnswer(previous) : previous.answer}\n\nЭнэ сэдвээр одоогоор бэлдсэн тайлбар ийм байна. Илүү нарийн асуудлаа бүтэн өгүүлбэрээр бичих эсвэл холбоотой сэдвээс сонгоорой.`, [...topics.filter(item => item.category === previous.category && item.id !== previous.id).slice(0, 5).map(item => item.title), 'Цэс'], 'followup', { topicId: previous.id });
+    return make(previous.shop ? shopAnswer(previous) : previous.answer, [], 'followup', { topicId: previous.id });
   }
-  const calculation = calculations(message);
+  const calculation = generalEnabled ? calculations(message) : null;
   if (calculation) return calculation;
   // Urgent guidance must not be displaced by a generic food/home keyword.
   const urgent = [
@@ -164,7 +191,15 @@ export function answer(message, history = []) {
     [/амьсгал\S* (?:боог|хүндр)|ухаан алд|цээж\S* (?:хүчтэй )?өвд|amisgal.*(?:boog|hundr)/i, 'health-7'],
     [/((?<![\p{L}])угаар[\p{L}]*|carbon monoxide)/iu, 'environment-8']
   ];
-  for (const [pattern, id] of urgent) if (pattern.test(message)) return topicAnswer(topics.find(item => item.id === id));
+  for (const [pattern, id] of urgent) if (pattern.test(message)) {
+    const topic = topics.find(item => item.id === id);
+    return topic ? topicAnswer(topic) : make('Энэ чат хувцас, дээлтэй холбоотой лавлагаанд тусалдаг. Эрүүл мэнд, аюулгүй байдлын яаралтай асуудал бол чат хүлээлгүй орон нутгийн яаралтай тусламжтай шууд холбогдоорой.', [], 'out_of_scope');
+  }
+  if (!generalEnabled) {
+    const hiddenScore = Math.max(0, ...hiddenTopics.map(topic => score(message, topic.aliases)));
+    const activeScore = Math.max(0, ...labels.map(item => score(message, item.labels) + 4));
+    if (hiddenScore > activeScore) return outOfScope();
+  }
   const commerceIntents = [
     [/^(?=.*\b(?:hurgelt|hurgeltiin|hurgelttei|hurguuleh|delivery)\b)(?=.*\b(?:une|uniin|unetei|price)\b)/, 'orders-4'],
     [/\b(?:une|uniin|unetei|price)\b/, 'shop-7'],
@@ -184,16 +219,16 @@ export function answer(message, history = []) {
   if (matches.length) {
     const best = matches[0];
     const close = matches.filter(item => best.score - item.score < 2);
-    if (close.length > 1) return make('Таны асуулт хэд хэдэн сэдэвтэй ойролцоо байна. Аль талаар мэдэх вэ?', close.slice(0, 6).map(item => item.topic.title), 'clarification');
+    if (close.length > 1) return make('Таны асуултыг зөв ойлгохын тулд нэг зүйл тодруулъя. Та доорх аль сэдвийг сонирхож байна вэ?', close.slice(0, 6).map(item => item.topic.title), 'clarification');
     return topicAnswer(best.topic);
   }
   const categoryMatch = categories.map(item => ({ item, score: score(message, item.aliases) })).sort((a, b) => b.score - a.score)[0];
   if (categoryMatch.score > 0) return categoryMenu(categoryMatch.item);
   const words = tokens(message).filter(word => word.length >= 5);
   const nearby = labels.filter(({ labels }) => labels.some(label => tokens(label).some(key => key.length >= 5 && words.some(word => editDistanceOne(word, key))))).slice(0, 5).map(({ topic }) => topic.title);
-  return make('Таны асуултад яг тохирох бэлэн мэдээлэл одоогоор олдсонгүй. Та сонирхсон загвар, үйлчилгээ эсвэл асуудлаа жаахан тодруулж бичнэ үү. Эсвэл доорх сэдвээс сонгоход тань тусалъя. Баталгаагүй мэдээлэл таамаглан хэлэхгүй.', nearby.length ? nearby : categoryChoices(), 'fallback');
+  return make('Таны асуултад яг тохирох бэлэн мэдээлэл одоогоор олдсонгүй. Та сонирхсон хувцас, үйлчилгээ эсвэл асуудлаа жаахан тодруулж бичнэ үү. Ингэвэл танд илүү оновчтой мэдээлэл өгөхөд тустай.', nearby.length ? nearby : categoryChoices(), 'fallback');
 }
 
 export function catalog() {
-  return { categories: categories.map(({ id, title }) => ({ id, title, shop: shopCategories.some(category => category.id === id), topics: topics.filter(topic => topic.category === id).map(({ id, title, aliases }) => ({ id, title, keywords: aliases })) })), topicCount: topics.length, shopTopicCount: topics.filter(topic => topic.shop).length, mode: 'local' };
+  return { categories: categories.map(({ id, title }) => ({ id, title, shop: shopCategories.some(category => category.id === id), topics: topics.filter(topic => topic.category === id).map(({ id, title, aliases }) => ({ id, title, keywords: aliases })) })), topicCount: topics.length, generalKnowledgeEnabled: generalEnabled, libraryTopicCount: libraryTopics.length, shopTopicCount: topics.filter(topic => topic.shop).length, mode: 'local' };
 }

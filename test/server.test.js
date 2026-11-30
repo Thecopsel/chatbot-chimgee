@@ -14,15 +14,15 @@ const post = (url, body) => fetch(`${url}/api/chat`, { method: 'POST', body: JSO
 test('serves local interface, catalog, and useful answers with no credentials or external requests', async t => {
   let calls = 0;
   const url = await server(t, { OPENAI_API_KEY: 'ignored-old-setting' }, () => { calls++; throw new Error('Unexpected outbound call'); });
-  assert.match(await (await fetch(url)).text(), /ChatGPT\/OpenAI холболтгүй/);
+  assert.match(await (await fetch(url)).text(), /https:\/\/chimegee\.mn\//);
   assert.equal((await (await fetch(`${url}/health`)).json()).mode, 'local');
   const catalog = await (await fetch(`${url}/api/topics`)).json();
-  assert.equal(catalog.topicCount, 208);
-  const response = await post(url, { message: 'Англи хэл яаж сурах вэ?' });
+  assert.equal(catalog.topicCount, 80);
+  const response = await post(url, { message: 'utas hed wee' });
   assert.equal(response.status, 200);
   const data = await response.json();
-  assert.equal(data.topicId, 'education-2');
-  assert.match(data.reply, /10 шинэ үг/);
+  assert.equal(data.topicId, 'shop-2');
+  assert.match(data.reply, /9912 9016/);
   assert.equal(calls, 0);
 });
 test('rejects empty messages, injected roles, malformed JSON and oversized bodies', async t => {
@@ -34,13 +34,13 @@ test('rejects empty messages, injected roles, malformed JSON and oversized bodie
 });
 test('numbered selections preserve conversational menu context', async t => {
   const url = await server(t);
-  const menu = await (await post(url, { message: 'Ерөнхий мэдээлэл' })).json();
-  const category = await (await post(url, { message: '1', history: [{ role: 'assistant', content: menu.reply }] })).json();
-  assert.equal(category.category, 'education');
-  const topic = await (await post(url, { message: '2', history: [{ role: 'assistant', content: category.reply }] })).json();
-  assert.equal(topic.topicId, 'education-2');
+  const menu = await (await post(url, { message: 'Цэс' })).json();
+  const category = await (await post(url, { message: '1', history: [{ role: 'assistant', content: menu.reply, choices: menu.suggestions }] })).json();
+  assert.equal(category.category, 'shop');
+  const topic = await (await post(url, { message: '2', history: [{ role: 'assistant', content: category.reply, choices: category.suggestions }] })).json();
+  assert.equal(topic.topicId, 'shop-2');
 });
-test('verifies webhook, uses local answers without an AI key, and sends quick reply choices once', async t => {
+test('verifies webhook, uses local answers without an AI key, and sends the selected natural reply once', async t => {
   let resolveSend;
   const sent = new Promise(resolve => { resolveSend = resolve; });
   let sends = 0;
@@ -49,16 +49,15 @@ test('verifies webhook, uses local answers without an AI key, and sends quick re
     sends++;
     const body = JSON.parse(options.body);
     assert.equal(body.recipient.id, '123');
-    assert.match(body.message.text, /10 шинэ үг/);
-    assert.ok(body.message.quick_replies.length);
-    assert.ok(body.message.quick_replies.every(item => Array.from(item.title).length <= 20));
+    assert.match(body.message.text, /9912 9016/);
+    assert.equal(body.message.quick_replies, undefined);
     resolveSend();
     return Response.json({ message_id: 'reply' });
   });
   assert.equal((await (await fetch(`${url}/health`)).json()).messengerConfigured, true);
   assert.equal(await (await fetch(`${url}/webhook?hub.mode=subscribe&hub.verify_token=verify&hub.challenge=abc`)).text(), 'abc');
   assert.equal((await fetch(`${url}/webhook?hub.mode=subscribe&hub.verify_token=wrong`)).status, 403);
-  const body = JSON.stringify({ object: 'page', entry: [{ messaging: [{ sender: { id: '123' }, message: { mid: 'one', text: 'Англи хэл сура…', quick_reply: { payload: 'Англи хэл сурах' } } }] }] });
+  const body = JSON.stringify({ object: 'page', entry: [{ messaging: [{ sender: { id: '123' }, message: { mid: 'one', text: 'Утас, холбоо…', quick_reply: { payload: 'Утас, холбоо барих' } } }] }] });
   const signature = `sha256=${createHmac('sha256', 'secret').update(body).digest('hex')}`;
   assert.equal((await fetch(`${url}/webhook`, { method: 'POST', body })).status, 403);
   for (let i = 0; i < 2; i++) assert.equal((await fetch(`${url}/webhook`, { method: 'POST', headers: { 'x-hub-signature-256': signature }, body })).status, 200);

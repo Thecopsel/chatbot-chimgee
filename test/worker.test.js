@@ -34,7 +34,7 @@ test('Worker serves assets, local chat, public metadata and health', async () =>
   assert.match(asset.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
   assert.match(await asset.text(), /test/);
   const health = await (await worker.fetch(request('/health'), env)).json();
-  assert.equal(health.topicCount, 208);
+  assert.equal(health.topicCount, 80);
   assert.equal(health.messengerConfigured, false);
   const chat = await (await worker.fetch(request('/api/chat', { message: 'utas hed wee' }), env)).json();
   assert.match(chat.reply, /9912 9016/);
@@ -77,8 +77,9 @@ test('Durable session survives instance replacement, deduplicates, preserves FIF
   db.clearAlarm(); await session.alarm();
   db.clearAlarm(); await session.alarm();
   assert.match(sent[0].message.text, /Chimeg Fashion/);
-  assert.match(sent[1].message.text, /^Дэлгүүрийн мэдээлэл/);
+  assert.match(sent[1].message.text, /Манай дэлгүүрийн талаар/);
   assert.ok(sent[1].message.quick_replies.length);
+  assert.ok(sent[1].message.quick_replies.every(item => Array.from(item.title).length <= 20));
   assert.deepEqual(await (await session.fetch(request('/enqueue', event('first', 'Цэс')))).json(), { status: 'duplicate' });
   assert.equal((await db.list({ prefix: 'job:' })).size, 0);
   assert.equal(sent.length, 2);
@@ -109,7 +110,7 @@ test('quick reply payload retains full topic name and unsupported attachments re
   const session = new MessengerSession({ storage: db }, config, async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('ok'); });
   await session.fetch(request('/enqueue', { sender: { id: '123' }, message: { mid: 'quick', text: 'truncated title', quick_reply: { payload: 'Бүтээгдэхүүний үнэ' } } }));
   db.clearAlarm(); await session.alarm();
-  assert.match(sent[0].message.text, /^Бүтээгдэхүүний үнэ/);
+  assert.match(sent[0].message.text, /баталгаажсан үнэ/);
   await session.fetch(request('/enqueue', { sender: { id: '123' }, message: { mid: 'photo', attachments: [{ type: 'image' }] } }));
   db.clearAlarm(); await session.alarm();
   assert.match(sent[1].message.text, /текстээр/);
@@ -161,7 +162,7 @@ test('health reports missing configuration names without exposing secret values'
   const response = await worker.fetch(request('/health'), env);
   const raw = await response.text();
   const data = JSON.parse(raw);
-  assert.equal(data.release, 'messenger-recovery-v2');
+  assert.equal(data.release, 'shop-conversation-v3');
   assert.equal(data.checks.appSecret, true);
   assert.equal(data.checks.pageAccessToken, true);
   assert.equal(data.messengerConfigured, true);
@@ -219,7 +220,7 @@ test('read-only connection check is rate limited and does not request missing cr
   const response = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: limiter });
   const data = await response.json();
   assert.equal(data.meta.credentials, 'missing');
-  assert.equal(data.release, 'messenger-recovery-v2');
+  assert.equal(data.release, 'shop-conversation-v3');
   const limited = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
   assert.equal(limited.status, 429);
 });

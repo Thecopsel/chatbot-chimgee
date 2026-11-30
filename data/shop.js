@@ -1,3 +1,4 @@
+import { customerReply } from './customer-replies.js';
 import store from './store.json' with { type: 'json' };
 import { tailoringCategories, tailoringGroups } from './tailoring.js';
 import { styleCategories, styleGroups } from './styles.js';
@@ -19,7 +20,7 @@ const groups = [
 Утас, холбоо барих|утас;холбоо барих;дугаар;утасны дугаар;phone;utas;utasnii dugaar;utas hed wee;holboo barih|Утасны дугаар хараахан баталгаажиж ороогүй байна. Page-ийн Messenger-ээр ажилтантай шууд холбогдоорой.
 Дэлгүүрийн хаяг|хаяг;байршил;хаана байдаг;address;location;hayag;haana baidag|Дэлгүүрийн хаяг хараахан баталгаажиж ороогүй байна. Очихоосоо өмнө Page-ийн ажилтнаас байршлын холбоос болон салбарыг лавлаарай.
 Ажиллах цаг|ажиллах цаг;хэд хүртэл;онгорхой;нээлттэй;hours;ajillah tsag|Ажиллах цаг хараахан баталгаажиж ороогүй байна. Page-ийн ажилтнаас очих өдрийн цагийг лавлаарай; баярын өдрийн хуваарь өөр байж болно.
-Facebook Page холбоос|пэйж холбоос;page link;facebook холбоос;хуудсын холбоос|Загварын зураг болон хамгийн сүүлийн нийтлэл, ажилтантай холбогдохын тулд Page рүү орно уу.
+Албан ёсны вэбсайт|Facebook Page холбоос;вэбсайт;вебсайт;сайт;website;site;chimegee.mn;пэйж холбоос;page link;facebook холбоос;хуудсын холбоос|Загварын зураг болон хамгийн сүүлийн нийтлэл, ажилтантай холбогдохын тулд Page рүү орно уу.
 Ажилтантай холбогдох|ажилтан;оператор;хүнтэй ярих;хүнтэй холбох;operator;ajiltan;hun tei holboh|Энэ бот ажилтанд автоматаар шилжүүлэх системтэй хараахан холбогдоогүй. Page рүү шууд мессеж бичиж, сонирхсон загварын код эсвэл нийтлэлийн холбоосоо оруулаарай. Энд бичсэн хүсэлт ажилтанд дамжсан гэж үзэхгүй.
 Бүтээгдэхүүний үнэ|үнэ;үнийн;үнэтэй;хэдэн төгрөг;хэдээр;price;une;uniin;unetei;hed tugrug|Баталгаажсан үнийн жагсаалт хараахан ороогүй байна. Сонирхсон загварын код/нэр эсвэл Page-ийн нийтлэлийн холбоосоо ажилтанд илгээгээрэй. Материал, хийц, размер, захиалгын нөхцөлөөс үнэ өөр байж болох тул бот таамагласан үнэ хэлэхгүй.
 Бэлэн байгаа бараа|бэлэн;үлдэгдэл;байгаа юу;stock;бараа байгаа;бэлэн загвар;belen|Барааны бодит үлдэгдэлтэй холболт хараахан байхгүй. Загвар, өнгө, размер тус бүрийн бэлэн эсэхийг Page-ийн ажилтнаас лавлаарай. Энд асууснаар бараа хадгалах эсвэл захиалга баталгаажихгүй.
@@ -72,18 +73,17 @@ export const shopTopics = groups.flatMap(([category, rows]) => rows.trim().split
 }));
 export function shopAnswer(topic) {
   const fields = { 'shop-2': 'phone', 'shop-3': 'address', 'shop-4': 'hours', 'sizes-1': 'sizeGuide', 'orders-3': 'productionLeadTime', 'orders-4': 'deliveryPolicy', 'orders-5': 'paymentPolicy', 'orders-7': 'returnPolicy' };
-  let text = topic.answer;
-  if (topic.id === 'shop-1') text = `${store.name ? store.name + '\n' : ''}${store.description}\nСонирхсон загвар, үнэ, размер болон захиалгын нөхцөлийг цэснээс сонгоорой.`;
+  let text = customerReply(topic);
   const value = store[fields[topic.id]];
   if (typeof value === 'string' && value.trim()) text = value;
-  if (topic.id === 'shop-2' && store.phone) text = `📞 Холбоо барих утас: ${store.phone}${store.phoneType ? ' (' + store.phoneType + ')' : ''}\nЗагвар, хэмжээсийн талаар энэ дугаараар лавлаарай.`;
-  if (topic.id === 'shop-3' && store.address) text = `📍 Хаяг: ${store.address}\nОчихын өмнө давхар, лангууны байршил болон ажиллах цагийг ${store.phone ? store.phone + ' дугаараар' : 'Page-ийн ажилтнаас'} лавлаарай.`;
-  if (topic.id === 'shop-7' && store.products.length) {
-    text = store.products.map(product => `${product.name}: ${typeof product.price === 'number' ? new Intl.NumberFormat('mn-MN').format(product.price) + ' ' + (product.currency || '₮') : 'үнийг ажилтнаас лавлана'}${product.code ? ' • Код: ' + product.code : ''}`).join('\n') + '\nҮнэ, үлдэгдлийг захиалахын өмнө ажилтнаар баталгаажуулаарай.';
-  }
-  if (topic.id === 'shop-8' && store.products.length) text = store.products.map(product => `${product.name}: ${product.stockStatus || 'үлдэгдлийг ажилтнаас лавлана'}`).join('\n');
-  text = text.replace(/([.!?]) ([А-ЯӨҮ])/gu, '$1\n\n$2');
-  return `${text}\n\nPage: ${store.pageUrl}`;
+  if (topic.id === 'shop-2' && store.phone) text = `Та ${store.phone} дугаараар бидэнтэй холбогдоорой. 📞\n\nЗагвар, хэмжээсийн талаар энэ дугаараар лавлаж болно.\n${store.website}`;
+  if (topic.id === 'shop-3' && store.address) text = `Манай хаяг: ${store.address}. 📍\n\nИрэхээсээ өмнө давхар, лангууны байршил болон ажиллах цагийг ${store.phone ? store.phone + ' дугаараар' : 'зөвлөхөөс'} лавлаарай.`;
+  if (topic.id === 'shop-4' && !store.hours) text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
+  if (topic.id === 'shop-5') text = `Манай албан ёсны вэбсайт: ${store.website}\n\nТа дээл, хувцас эсвэл захиалгын талаар юуг тодруулахыг хүсэж байна вэ?`;
+  if (topic.id === 'shop-6') text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
+  if (topic.id === 'shop-7' && store.products.length) text = store.products.map(product => `${product.name}: ${typeof product.price === 'number' ? new Intl.NumberFormat('mn-MN').format(product.price) + ' ' + (product.currency || '₮') : 'үнийг зөвлөхөөс лавлаарай'}${product.code ? ' • Код: ' + product.code : ''}`).join('\n') + '\n\nҮнэ, бэлэн байдлыг захиалахын өмнө зөвлөхөөр баталгаажуулаарай.';
+  if (topic.id === 'shop-8' && store.products.length) text = store.products.map(product => `${product.name}: ${product.stockStatus || 'бэлэн байдлыг зөвлөхөөс лавлаарай'}`).join('\n');
+  return text.trim();
 }
 export function publicStore() {
   const { provenance, ...publicFields } = store;

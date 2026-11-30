@@ -77,7 +77,7 @@ export function shopAnswer(topic) {
   const value = store[fields[topic.id]];
   if (typeof value === 'string' && value.trim()) text = value;
   if (topic.id === 'shop-2' && store.phone) text = `Та ${store.phone} дугаараар бидэнтэй холбогдоорой. 📞\n\nЗагвар, хэмжээсийн талаар энэ дугаараар лавлаж болно.\n${store.website}`;
-  if (topic.id === 'shop-3' && store.address) text = `Манай хаяг: ${store.address}. 📍\n\nИрэхээсээ өмнө давхар, лангууны байршил болон ажиллах цагийг ${store.phone ? store.phone + ' дугаараар' : 'зөвлөхөөс'} лавлаарай.`;
+  if (topic.id === 'shop-3' && store.address) text = `Манай хаяг: ${store.address}. 📍\n\nИрэх өдрийнхөө ажиллах цагийг ${store.phone ? store.phone + ' дугаараар' : 'зөвлөхөөс'} лавлаарай.`;
   if (topic.id === 'shop-4' && !store.hours) text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
   if (topic.id === 'shop-5') text = `Манай албан ёсны вэбсайт: ${store.website}\n\nТа дээл, хувцас эсвэл захиалгын талаар юуг тодруулахыг хүсэж байна вэ?`;
   if (topic.id === 'shop-6') text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';

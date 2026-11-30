@@ -14,6 +14,10 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   outboundService: async request => {
     assert.equal(new URL(request.url).hostname, 'graph.facebook.com');
     if (request.method === 'GET') {
+      if (new URL(request.url).pathname.endsWith('/posts')) {
+        assert.equal(request.headers.get('Authorization'), 'Bearer local-test-page');
+        return Response.json({ data: [{ id: '100228752830527_777', message: 'Тестийн торгон дээл 250000₮. Цэнхэр өнгө.', created_time: '2026-11-30T10:00:00Z' }] });
+      }
       assert.equal(new URL(request.url).pathname, '/v23.0/me');
       assert.ok(new URL(request.url).searchParams.get('appsecret_proof'));
       return Response.json({ id: '100228752830527' });
@@ -42,6 +46,15 @@ try {
   const connection = await (await mf.dispatchFetch('https://example.test/connection-check')).json();
   assert.equal(connection.meta.credentials, 'accepted');
   assert.equal(connection.meta.pageMatches, true);
+  const namespace = await mf.getDurableObjectNamespace('MESSAGE_SESSIONS');
+  const library = namespace.get(namespace.idFromName('page-post-library'));
+  const sync = await (await library.fetch('https://internal/posts-sync', { method: 'POST' })).json();
+  assert.equal(sync.state, 'ready'); assert.equal(sync.textPostCount, 1);
+  const postsStatus = await (await mf.dispatchFetch('https://example.test/posts-status')).json();
+  assert.equal(postsStatus.imagesRead, false); assert.equal(postsStatus.historyComplete, true);
+  const postChat = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'торгон дээл үнэ' }) });
+  const postReply = await postChat.json();
+  assert.equal(postReply.kind, 'page_post'); assert.match(postReply.reply, /250000₮/); assert.match(postReply.reply, /баталгаажуулаарай/);
   const html = await (await mf.dispatchFetch('https://example.test/')).text();
   assert.match(html, /Chimeg Fashion/);
   for (const path of ['/privacy.html', '/data-deletion.html']) {
@@ -74,11 +87,11 @@ try {
   await incoming('menu', 'Цэс');
   await new Promise(resolve => setTimeout(resolve, 600));
   assert.equal(sent.length, 3);
-  for (let i = 1; i < 20; i++) {
+  for (let i = 2; i < 20; i++) {
     const response = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
     assert.equal(response.status, 200);
   }
   const limited = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
   assert.equal(limited.status, 429);
-  console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit. Meta delivery mocked; no public deployment.');
+  console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit, Page text sync and grounded post retrieval. Meta delivery/posts mocked; no public deployment.');
 } finally { await mf.dispose(); }

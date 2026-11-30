@@ -1,4 +1,5 @@
-import { historyFrom, assistantTurn } from './conversation.js';
+import { PagePostLibrary, answerWithPosts } from './page-posts.js';
+import { historyFrom, assistantTurn, openingTurn } from './conversation.js';
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 import { checkMetaConnection } from './connection-check.js';
@@ -61,16 +62,25 @@ function validEvent(event) {
     && (typeof event.message.text === 'string' || Array.isArray(event.message.attachments));
 }
 export default {
+  async scheduled(event, env, ctx) {
+    const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('page-post-library'));
+    ctx.waitUntil(stub.fetch('https://internal/posts-sync', { method: 'POST' }));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-conversation-v3', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-conversation-v4', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
       if (request.method === 'GET' && url.pathname === '/connection-check') {
         if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Diagnostic rate limiter is not configured' });
         const budget = await env.CHAT_RATE_LIMITER.limit({ key: 'read-only-meta-connection-check' });
         if (!budget.success) return json(429, { error: 'Түр хүлээгээд дахин шалгана уу.' });
         const meta = await checkMetaConnection(env, publicStore().pageId);
-        return json(200, { release: 'shop-conversation-v3', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+        return json(200, { release: 'shop-conversation-v4', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+      }
+      if (request.method === 'GET' && url.pathname === '/posts-status') {
+        const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('page-post-library'));
+        const response = await stub.fetch('https://internal/posts-status');
+        return json(200, await response.json());
       }
       if (request.method === 'GET' && url.pathname === '/api/store') return json(200, publicStore());
       if (request.method === 'GET' && url.pathname === '/api/topics') return json(200, catalog());
@@ -128,7 +138,7 @@ export default {
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json(400, { error: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.' });
       let history;
       try { history = historyFrom(body.history); } catch { return json(400, { error: 'Өмнөх яриаг тань сэргээж чадсангүй. Та чатаа цэвэрлээд дахин оролдоорой.' }); }
-      return json(200, answer(body.message.trim(), history));
+      return json(200, await answerWithPosts(body.message.trim(), history, answer(body.message.trim(), history), env));
     } catch (error) {
       if (error instanceof RangeError) return json(413, { error: 'Хүсэлт хэт том байна.' });
       console.error('Worker request failed; check runtime configuration.');
@@ -140,8 +150,9 @@ export default {
 // One durable session per Page/sender, with persistent jobs and numeric-menu history.
 // SQLite-backed Durable Objects support the transactional KV API used here.
 export class MessengerSession {
-  constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; }
+  constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; this.posts = new PagePostLibrary(this.storage, env, publicStore().pageId, fetcher); }
   async fetch(request) {
+    if (['/posts-sync', '/posts-status', '/posts-search'].includes(new URL(request.url).pathname)) return this.posts.fetch(request);
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/enqueue') return json(404, { error: 'Not found' });
     const event = await request.json();
     if (!validEvent(event)) return json(400, { error: 'Invalid message' });
@@ -225,14 +236,15 @@ export class MessengerSession {
       const message = (typeof job.event.message.quick_reply?.payload === 'string' ? job.event.message.quick_reply.payload : job.event.message.text || '').trim();
       const history = context?.history || [];
       // Save the response before delivery so retries retain exactly the same menu/context.
-      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 3)) {
+      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 4)) {
         job.message = message;
         job.result = !message && job.event.message.attachments
           ? { reply: 'Одоогоор зураг, дуу, файлыг уншиж тайлбарлах боломжгүй байна. Та асуултаа текстээр бичиж эсвэл “Цэс” гэж илгээгээрэй.', suggestions: ['Цэс'] }
           : (!message || message.length > 4000)
             ? { reply: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.', suggestions: ['Цэс'] }
-            : answer(message, history);
-        job.result.responseVersion = 3;
+            : await answerWithPosts(message, history, answer(message, history), this.env);
+        job.result = openingTurn(job.result, history);
+        job.result.responseVersion = 4;
         await this.storage.put(key, job);
       }
       const chars = Array.from(job.result.reply);

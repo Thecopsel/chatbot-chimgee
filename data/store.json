@@ -3,7 +3,7 @@
   "pageUrl": "https://www.facebook.com/profile.php?id=100085347003318",
   "description": "Захиалгат үндэсний хувцас | Монгол дээл\nЧанартай оёдол • Нарийн хийц • Таны хүсэлд нийцсэн загвар\n2015 оноос — Таны итгэлт сонголт",
   "phone": "9912 9016",
-  "address": "Kharkhorum Plaza, Зүүн 4 зам, 13370",
+  "address": "БЗД Зүүн 4 зам, ХАР ХОРУМ ПЛАЗА 3 давхарт 311 тоот",
   "hours": null,
   "sizeGuide": null,
   "productionLeadTime": null,
@@ -19,11 +19,13 @@
     "contactSource": "Хэрэглэгчийн өгсөн Mobile 9912 9016 болон Kharkhorum Plaza хаяг, 2026-11-29",
     "establishedYearSource": "Хэрэглэгчийн өгсөн “2015 оноос” танилцуулга, 2026-11-29",
     "pageIdSource": "Хэрэглэгчийн Meta Messenger API Setup зураг дахь Chimeg fashion Page ID, 2026-11-30",
-    "websiteSource": "Хэрэглэгч chimegee.mn-ийг албан ёсны сайт гэж баталсан, 2026-11-30"
+    "websiteSource": "Хэрэглэгч chimegee.mn-ийг албан ёсны сайт гэж баталсан, 2026-11-30",
+    "addressSource": "Эзэмшигчийн баталгаажуулсан бүрэн хаяг, 2026-12-01"
   },
   "phoneType": "Mobile",
   "establishedYear": 2015,
   "pageId": "100228752830527",
   "website": "https://chimegee.mn/",
-  "generalKnowledgeEnabled": false
+  "generalKnowledgeEnabled": false,
+  "contacts": []
 }

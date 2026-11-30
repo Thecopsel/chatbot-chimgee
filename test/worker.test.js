@@ -162,7 +162,7 @@ test('health reports missing configuration names without exposing secret values'
   const response = await worker.fetch(request('/health'), env);
   const raw = await response.text();
   const data = JSON.parse(raw);
-  assert.equal(data.release, 'shop-conversation-v3');
+  assert.equal(data.release, 'shop-conversation-v4');
   assert.equal(data.checks.appSecret, true);
   assert.equal(data.checks.pageAccessToken, true);
   assert.equal(data.messengerConfigured, true);
@@ -220,7 +220,12 @@ test('read-only connection check is rate limited and does not request missing cr
   const response = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: limiter });
   const data = await response.json();
   assert.equal(data.meta.credentials, 'missing');
-  assert.equal(data.release, 'shop-conversation-v3');
+  assert.equal(data.release, 'shop-conversation-v4');
   const limited = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
   assert.equal(limited.status, 429);
+});
+test('cron refreshes Page text through the shared durable library', async () => {
+ let pending; let called;
+ await worker.scheduled({}, {MESSAGE_SESSIONS:{idFromName:name=>name,get:id=>{assert.equal(id,'page-post-library');return {fetch:async(url,options)=>{called={url,options};return Response.json({state:'ready'});}};}}}, {waitUntil:task=>{pending=task;}});
+ await pending; assert.equal(called.url,'https://internal/posts-sync'); assert.equal(called.options.method,'POST');
 });

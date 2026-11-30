@@ -75,7 +75,7 @@ test('public shop endpoint exposes only supplied business data, not research int
   const store = await (await fetch(`${url}/api/store`)).json();
   assert.match(store.description, /Захиалгат үндэсний хувцас/);
   assert.equal(store.phone, '9912 9016');
-  assert.equal(store.address, 'Kharkhorum Plaza, Зүүн 4 зам, 13370');
+  assert.equal(store.address, 'БЗД Зүүн 4 зам, ХАР ХОРУМ ПЛАЗА 3 давхарт 311 тоот');
   assert.deepEqual(store.products, []);
   assert.equal(store.provenance, undefined);
 });

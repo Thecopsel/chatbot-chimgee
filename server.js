@@ -1,4 +1,4 @@
-import { historyFrom, assistantTurn } from './conversation.js';
+import { historyFrom, assistantTurn, openingTurn } from './conversation.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -49,7 +49,7 @@ export function createApp(config = process.env, fetcher = fetch) {
     for (const [key, value] of conversations) if (now - value.at > 1800000) conversations.delete(key);
     const history = conversations.get(id)?.history || [];
     try {
-      const result = await answer(message, history);
+      const result = openingTurn(await answer(message, history), history);
       // Messenger accepts at most 2000 characters per text message.
       const chars = Array.from(result.reply);
       for (let i = 0; i < chars.length; i += 1900) await sendMessenger(id, chars.slice(i, i + 1900).join(''), i + 1900 >= chars.length ? result.suggestions : []);

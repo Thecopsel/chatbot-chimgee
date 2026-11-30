@@ -19,3 +19,9 @@ export function historyFrom(value) {
     return turn;
   });
 }
+
+// Messenger has no static welcome bubble: disclose identity on the first reply too.
+export function openingTurn(result, history) {
+  if (history.some(turn => turn.role === 'assistant') || /ухаалаг автомат туслах/.test(result.reply)) return result;
+  return { ...result, reply: `Сайн байна уу! Би Чимгээ, Chimeg Fashion-ийн ухаалаг автомат туслах. 🌿\n\n${result.reply}` };
+}

@@ -18,7 +18,7 @@ test('all 80 active shop replies have complete customer copy, no Facebook footer
     const result = answer(topic.title);
     assert.equal(result.topicId, topic.id, topic.title);
     assert.ok(result.reply.length > 20 && result.reply.length < 360, topic.title);
-    assert.equal(result.responseVersion, 5);
+    assert.equal(result.responseVersion, 6);
     assert.deepEqual(result.suggestions, [], topic.title);
     assert.doesNotMatch(result.reply, /facebook\.com|Page:|^\s*\d+[.)]\s|нэр эсвэл дугаараар/gim, topic.title);
   }
@@ -90,8 +90,8 @@ test('confirmed contact facts and founding year remain, unknown policies are not
   assert.match(answer('хаяг').reply, /БЗД Зүүн 4 зам, ХАР ХОРУМ ПЛАЗА 3 давхарт 311 тоот/);
   assert.match(answer('хэдэн оноос').reply, /2015/);
   for (const query of ['үнэ', 'ажлын цаг', 'бэлэн', 'төлбөр', 'хүргэлт']) assert.match(answer(query).reply, /баталгааж|шалгах|лавла|тохир|тулгаж|нэр|код|Аль загвар/);
-  assert.match(answer('захиалга өгөх').reply, /батлагдахгүй/);
-  assert.match(answer('захиалгын төлөв').reply, /харах боломжгүй/);
+  assert.match(answer('захиалга өгөх').reply, /захиалгын хүсэлт|Захиалгын хүсэлт/);
+  assert.match(answer('захиалгын төлөв').reply, /view=orders/);
   assert.match(answer('хүнтэй холбох').reply, /9912 9016/);
   for (const query of ['эмэгтэй дээл', 'торгон дээл', 'тайзны хувцас']) assert.doesNotMatch(answer(query).reply, /бэлэн байна|\d{2},\d{3} ₮/);
 });
@@ -159,4 +159,19 @@ test('messy Cyrillic/Latin clothing questions extract measurements without inven
  for(const query of ['Hunnu deel bn uu','hunnuu del bainu','Хүннү дээл байна уу']){
   const r=answer(query);assert.equal(r.kind,'shopping');assert.match(r.reply,/Хүннү/);assert.doesNotMatch(r.reply,/бэлэн байна/);
  }
+});
+test('the screenshot recommendation loop now follows the shopping context one question at a time',()=>{
+ let history=[{role:'user',content:'odor dutam'},{role:'assistant',content:'Яг аль загвар эсвэл үйлчилгээний талаар асууж байна вэ? Жаахан тодруулаарай.'}];
+ let r=answer('nadad sanal bolgo',history);assert.equal(r.kind,'shopping_dialog');assert.match(r.reply,/Эмэгтэй/);history.push(assistantTurn(r));
+ r=answer('эмэгтэй',history);assert.match(r.reply,/төсөв|төгрөг/);history.push(assistantTurn(r));
+ r=answer('200,000 төгрөг',history);assert.match(r.reply,/200,000/);assert.match(r.reply,/өдөр|нимгэн|даруухан/);assert.doesNotMatch(r.reply,/бэлэн байна/);history.push(assistantTurn(r));
+ r=answer('өөр загвар',history);assert.match(r.reply,/Минимал/);history.push(assistantTurn(r));r=answer('минимал',history);assert.match(r.reply,/минимал/);
+});
+test('broad buying language and repeated prompts do not generate the same fallback',()=>{
+ for(const text of ['online delguur','худалдан авалт','юу зардаг вэ','nadad sanl bolgo','яаж авах вэ'])assert.notEqual(answer(text).kind,'fallback',text);
+ const history=[];const replies=new Set();for(let i=0;i<8;i++){const r=answer('qzxv unknown glorb',history);assert.ok(!replies.has(r.reply));replies.add(r.reply);history.push(assistantTurn(r));}
+});
+test('mixed preference sentences use the already stated purpose and budget without asking them again',()=>{
+ const r=answer('эмэгтэй баярт 300000 төгрөгт санал болго');assert.equal(r.kind,'shopping_dialog');assert.match(r.reply,/300,000/);assert.doesNotMatch(r.reply,/хэдэн төгрөг|хэнд зориулж|ямар төсөв/);
+ const address=answer('хаяг хаана вэ',[assistantTurn(r)]);assert.equal(address.topicId,'shop-3');
 });

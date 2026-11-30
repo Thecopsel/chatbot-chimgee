@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 
-const files = { '/privacy': ['privacy.html', 'text/html; charset=utf-8'], '/privacy.html': ['privacy.html', 'text/html; charset=utf-8'], '/data-deletion': ['data-deletion.html', 'text/html; charset=utf-8'], '/data-deletion.html': ['data-deletion.html', 'text/html; charset=utf-8'], '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const files = { '/order': ['order.html', 'text/html; charset=utf-8'], '/order.html': ['order.html', 'text/html; charset=utf-8'], '/order.js': ['order.js', 'text/javascript; charset=utf-8'], '/orders.css': ['orders.css', 'text/css; charset=utf-8'], '/orders-admin': ['orders-admin.html', 'text/html; charset=utf-8'], '/orders-admin.js': ['orders-admin.js', 'text/javascript; charset=utf-8'], '/privacy': ['privacy.html', 'text/html; charset=utf-8'], '/privacy.html': ['privacy.html', 'text/html; charset=utf-8'], '/data-deletion': ['data-deletion.html', 'text/html; charset=utf-8'], '/data-deletion.html': ['data-deletion.html', 'text/html; charset=utf-8'], '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
 
 export function validSignature(raw, signature, secret) {
   if (!secret || !/^sha256=[a-f0-9]{64}$/.test(signature || '')) return false;
@@ -29,7 +29,7 @@ export function createApp(config = process.env, fetcher = fetch) {
     const response = await fetcher(`https://graph.facebook.com/${version}/me/messages`, {
       method: 'POST', signal: AbortSignal.timeout(15000),
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.META_PAGE_ACCESS_TOKEN}` },
-      body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: { text, ...(suggestions.length ? { quick_replies: suggestions.slice(0, 13).map(title => ({ content_type: 'text', title: Array.from(title).slice(0, 20).join(''), payload: title })) } : {}) } })
+      body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: { text } })
     });
     if (!response.ok) throw new Error(`Messenger HTTP ${response.status}`);
   }
@@ -49,7 +49,11 @@ export function createApp(config = process.env, fetcher = fetch) {
     for (const [key, value] of conversations) if (now - value.at > 1800000) conversations.delete(key);
     const history = conversations.get(id)?.history || [];
     try {
-      const result = openingTurn(await answer(message, history), history);
+      let result = openingTurn(await answer(message, history), history);
+      if (result.serviceAction) {
+        const {serviceAction,requestHandover,...safe}=result;
+        result={...safe,reply:'Хүсэлтийн мэдээлэл ирлээ. Чимгээ эзэнтэй 9912 9016 дугаараар баталгаажуулаарай.'};
+      }
       // Messenger accepts at most 2000 characters per text message.
       const chars = Array.from(result.reply);
       for (let i = 0; i < chars.length; i += 1900) await sendMessenger(id, chars.slice(i, i + 1900).join(''), i + 1900 >= chars.length ? result.suggestions : []);
@@ -68,6 +72,11 @@ export function createApp(config = process.env, fetcher = fetch) {
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     try {
       const url = new URL(req.url, 'http://localhost');
+      if (req.method === 'GET' && ['/order','/order.html','/orders-admin','/orders-admin.html'].includes(url.pathname)) {
+        const target=new URL(url.pathname.includes('admin')?'/orders-admin':'/order', publicStore().orderUrl);
+        target.search=url.search;
+        res.writeHead(302, {'Location':target.href,'Cache-Control':'no-store'});res.end();return;
+      }
       if (req.method === 'GET' && files[url.pathname]) {
         const [name, type] = files[url.pathname];
         res.writeHead(200, { 'Content-Type': type });
@@ -124,7 +133,11 @@ export function createApp(config = process.env, fetcher = fetch) {
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json(400, { error: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.' });
       let history;
       try { history = historyFrom(body.history); } catch { return json(400, { error: 'Өмнөх яриаг тань сэргээж чадсангүй. Та чатаа цэвэрлээд дахин оролдоорой.' }); }
-      try { return json(200, await answer(body.message.trim(), history)); }
+      try {
+        const result=await answer(body.message.trim(),history);
+        if(result.serviceAction){const {serviceAction,requestHandover,...safe}=result;return json(200,{...safe,reply:'Вэб чатаас хүсэлт хараахан илгээгдээгүй. Messenger-ээр бичээрэй, эсвэл 9912 9016-д холбогдоорой.'});}
+        return json(200,result);
+      }
       catch { return json(502, { error: 'Одоогоор хариу өгөхөд саатал гарлаа. Та түр хүлээгээд дахин оролдоорой.' }); }
     } catch {
       if (!res.headersSent) json(500, { error: 'Түр саатал гарлаа. Та хэсэг хүлээгээд дахин оролдоорой.' });

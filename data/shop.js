@@ -72,7 +72,7 @@ export const shopTopics = groups.flatMap(([category, rows]) => rows.trim().split
   return { id: `${category}-${index + 1}`, category, title, aliases: aliases.split(';'), answer, shop: true };
 }));
 export function shopAnswer(topic, detailed = false) {
-  const fields = { 'shop-2': 'phone', 'shop-3': 'address', 'shop-4': 'hours', 'sizes-1': 'sizeGuide', 'orders-3': 'productionLeadTime', 'orders-4': 'deliveryPolicy', 'orders-5': 'paymentPolicy', 'orders-7': 'returnPolicy' };
+  const fields = { 'shop-2': 'phone', 'shop-3': 'address', 'shop-4': 'hours', 'sizes-1': 'sizeGuide', 'orders-3': 'productionLeadTime', 'orders-4': 'deliveryPolicy', 'orders-5': 'paymentPolicy' };
   let text = customerReply(topic, detailed);
   const value = store[fields[topic.id]];
   if (typeof value === 'string' && value.trim()) text = value;
@@ -81,8 +81,10 @@ export function shopAnswer(topic, detailed = false) {
   if (topic.id === 'shop-4' && !store.hours) text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
   if (topic.id === 'shop-5') text = `Манай сайт: ${store.website}`;
   if (topic.id === 'shop-6') text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
-  if (topic.id === 'shop-7' && store.products.length) text = store.products.map(product => `${product.name}: ${typeof product.price === 'number' ? new Intl.NumberFormat('mn-MN').format(product.price) + ' ' + (product.currency || '₮') : 'үнийг зөвлөхөөс лавлаарай'}${product.code ? ' • Код: ' + product.code : ''}`).join('\n') + '\n\nҮнэ, бэлэн байдлыг захиалахын өмнө зөвлөхөөр баталгаажуулаарай.';
-  if (topic.id === 'shop-8' && store.products.length) text = store.products.map(product => `${product.name}: ${product.stockStatus || 'бэлэн байдлыг зөвлөхөөс лавлаарай'}`).join('\n');
+  if (topic.id === 'orders-1') text = detailed
+    ? `Захиалгын хүсэлт: ${store.orderUrl}\n\nЗагварын нэр/код, өнгө, размер эсвэл хэмжээс, тоо ширхэг, холбоо барих нэр, утсаа оруулна. Дэлгүүрээс авах эсвэл хүргүүлэх хэлбэрээ сонгоно. Хүсэлтээ илгээхэд баримтын холбоос үүснэ; хувийн байдлаар хадгална уу. Чимгээ эзэн үнэ, бэлэн байдлыг шалгаж баталгаажуулсны дараа төлөв шинэчлэгдэнэ. Энд төлбөр авахгүй.`
+    : `Захиалгын хүсэлтээ энд илгээгээрэй: ${store.orderUrl}\nЧимгээ эзэн шалгаад баталгаажуулна.`;
+  if (topic.id === 'orders-6') text = `Энд үүсгэсэн хүсэлтийн төлөв: ${store.orderUrl}?view=orders\nӨөр төхөөрөмжөөс бол баримтын хувийн холбоосоо нээнэ үү.`;
   return text.trim();
 }
 export function publicStore() {

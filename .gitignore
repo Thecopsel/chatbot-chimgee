@@ -6,3 +6,5 @@ node_modules/
 .wrangler/
 dist/
 !.dev.vars.example
+
+*-admin-key.txt

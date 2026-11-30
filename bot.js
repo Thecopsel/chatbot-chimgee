@@ -1,6 +1,7 @@
+import { adviceAnswer } from './shopping-advice.js';
 import { requestFlow } from './service-flow.js';
-import { shoppingIntent } from './shopping.js';
-import { detailAccepted } from './conversation.js';
+import { shoppingIntent, shoppingDialog } from './shopping.js';
+import { detailAccepted, freshReply } from './conversation.js';
 import { categories as libraryCategories, topics as libraryTopics } from './data/knowledge.js';
 import { shopAnswer, shopCategories, publicStore } from './data/shop.js';
 
@@ -56,9 +57,9 @@ const categoryChoices = () => [...shopCategories.map(({ title }) => title), ...(
 const generalCategories = categories.filter(category => !shopCategories.some(shop => shop.id === category.id));
 function make(reply, suggestions = [], kind = 'answer', extra = {}) {
   const choices = [...new Set(suggestions)].slice(0, 16);
-  return { mode: 'local', responseVersion: 5, kind, reply: reply.trim(), suggestions: choices, ...extra };
+  return { mode: 'local', responseVersion: 6, kind, reply: reply.trim(), suggestions: choices, ...extra };
 }
-function menu(prefix = 'Chimeg Fashion-ийн туслахтай ярилцаж байна. Та дээл, хувцас сонгох уу, эсвэл захиалга, хэмжээсийн талаар ярилцах уу? Доорх сонголтоос сонгож болно.') {
+function menu(prefix = 'Chimeg Fashion-ийн туслах байна. Дээл сонголт, размер, захиалга эсвэл хүргэлтийн талаар юуг мэдэхийг хүсэж байна вэ?') {
   return make(prefix, categoryChoices(), 'menu');
 }
 function outOfScope() {
@@ -70,8 +71,8 @@ function generalMenu() {
 }
 const categoryPrompts = {
   shop: 'Манай дэлгүүрийн талаар юуг тодруулахыг хүсэж байна вэ?',
-  clothes: 'Та ямар зориулалтын хувцас сонирхож байна вэ? Танд ойр сонголтыг доороос сонгож болно.',
-  styles: 'Та уламжлалт, орчин үеийн эсвэл өөр төрлийн дээл сонирхож байна уу? Загварын төрлүүдээс сонгож болно.',
+  clothes: 'Та эмэгтэй, эрэгтэй эсвэл хүүхдийн хувцас сонирхож байна уу?',
+  styles: 'Та уламжлалт эсвэл орчин үеийн дээл сонирхож байна уу?',
   details: 'Танд хувцасны аль хийц, хослолын талаар тайлбар хэрэгтэй байна вэ?',
   sizes: 'Хэмжээсээ авах эсвэл размер сонгоход тань тусалъя. Аль хэсгийг тодруулах вэ?',
   orders: 'Захиалга, төлбөр, хүргэлтийн талаар юуг мэдэхийг хүсэж байна вэ?',
@@ -226,7 +227,7 @@ function baseAnswer(message, history = []) {
   if (matches.length) {
     const best = matches[0];
     const close = matches.filter(item => best.score - item.score < 2);
-    if (close.length > 1) return make('Таны асуултыг зөв ойлгохын тулд нэг зүйл тодруулъя. Та доорх аль сэдвийг сонирхож байна вэ?', close.slice(0, 6).map(item => item.topic.title), 'clarification');
+    if (close.length > 1) return make(`Тодруулж асууя: ${close.slice(0, 3).map(item=>item.topic.title).join(', ')} — аль талаар нь сонирхож байна вэ?`, close.slice(0, 6).map(item => item.topic.title), 'clarification');
     return topicAnswer(best.topic);
   }
   const categoryMatch = categories.map(item => ({ item, score: score(message, item.aliases) })).sort((a, b) => b.score - a.score)[0];
@@ -238,7 +239,7 @@ function baseAnswer(message, history = []) {
 
 const intro = 'Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Дээл, размер, захиалгын мэдээллээр тусална.';
 function introduction(history) {
-  return make(history.some(turn => turn.role === 'assistant') ? 'Сайн уу! 😊 Өөр юугаар туслах вэ?' : 'Сайн уу! 😊 Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд юугаар туслах вэ?', [], 'greeting');
+  return make(history.some(turn => turn.role === 'assistant') ? 'Тавтай морилно уу. Танд хэрхэн туслах вэ? 🌿' : 'Сайн байна уу. Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд хэрхэн туслах вэ? 🌿', [], 'greeting');
 }
 function contactAnswer(message, history) {
   const query = normalize(message);
@@ -260,10 +261,19 @@ function contactAnswer(message, history) {
   else reply = `Ямар асуудлаар холбогдох вэ? Чимгээ эзэн · ${publicStore().phone} 📞`;
   return make(reply, [], 'answer', { topicId: 'shop-6', ...(/holboh|huntei|hun tei|ajiltantai/.test(query) ? {requestHandover:true} : {}) });
 }
-export function answer(message, history = []) {
+function rawAnswer(message, history = []) {
+  if (hiddenNames.has(normalize(message))) return baseAnswer(message, history);
   const request = requestFlow(message, history);
   if (request) return request;
+  const dialog = (!topicByTitle.has(normalize(message)) || lastAssistantMessage(history)?.flow?.kind==='recommend') && shoppingDialog(message, history);
+  if (dialog) return dialog;
+  const advice = adviceAnswer(message, history);
+  if (advice) return advice;
   const query = normalize(message);
+  if (/^(?:za )?bayar(?:lalaa|rlalaa|laa)|^thank/.test(query)) return make('Танд тусалсандаа баяртай байна. Өөр зүйл хэрэгтэй бол хэлээрэй. 🌿', [], 'courtesy');
+  if (/^(?:chi|ta).*(?:ezen chimgee|delguuriin ezen)/.test(query)) return make('Би Chimeg Fashion-ийн ухаалаг туслах. Дэлгүүрийн эзэн Чимгээтэй 9912 9016 дугаараар холбогдоно уу.', [], 'identity');
+  if (/gomdol|gomo(?:d|l)|asuudal garsan|buruu irsen/.test(query)) return make('Юу болсныг товч хэлж өгнө үү. Чимгээ эзэнтэй 9912 9016 дугаараар мөн шууд холбогдож болно.', [], 'support', {requestHandover:true});
+  if (/ochij.*(?:uzeh|uzey|boloh)|bieer.*(?:uzeh|ochih)/.test(query)) return make(`Тавтай морилно уу. 📍 ${publicStore().address}\nИрэх өдрийн ажиллах цагийг 9912 9016-д лавлаарай.`, [], 'answer', {topicId:'shop-3'});
   if (detailAccepted(message, history)) {
     const previous = priorTopic(history);
     if (previous) return topicAnswer(previous, true);
@@ -299,3 +309,5 @@ export function answer(message, history = []) {
 export function catalog() {
   return { categories: categories.map(({ id, title }) => ({ id, title, shop: shopCategories.some(category => category.id === id), topics: topics.filter(topic => topic.category === id).map(({ id, title, aliases }) => ({ id, title, keywords: aliases })) })), topicCount: topics.length, generalKnowledgeEnabled: generalEnabled, libraryTopicCount: libraryTopics.length, shopTopicCount: topics.filter(topic => topic.shop).length, mode: 'local' };
 }
+
+export function answer(message, history = []) { return freshReply(rawAnswer(message, history), history); }

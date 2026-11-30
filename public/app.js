@@ -40,7 +40,7 @@ function topicButton(title) {
   });
   return button;
 }
-function showSuggestions(titles) { suggestions.replaceChildren(...titles.map(topicButton)); }
+function showSuggestions(titles) { suggestions.replaceChildren(); }
 function setBusy(value) {
   busy = value;
   send.disabled = clear.disabled = busy;
@@ -109,6 +109,6 @@ clear.addEventListener('click', () => {
   history = [];
   messages.replaceChildren();
   showSuggestions(['Дээлийн загвар, төрлүүд', 'Бүтээгдэхүүний үнэ', 'Размер ба хэмжээс', 'Захиалга өгөх', 'Оёдлын салоны асуултууд']);
-  add('assistant', 'Сайн уу! 😊 Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд юугаар туслах вэ?');
+  add('assistant', 'Сайн байна уу. Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд хэрхэн туслах вэ? 🌿');
   input.focus();
 });

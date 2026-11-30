@@ -32,3 +32,8 @@ test('brief website excerpt offers detail; affirmative continuation uses the sam
  const first=websiteResult('торгон дээл',[],[doc]);assert.ok(first.reply.length<800);assert.equal(first.detailOffered,true);
  const full=websiteResult('тийм',[assistantTurn(first)],[doc]);assert.equal(full.topicId,first.topicId);assert.ok(full.reply.length>first.reply.length);assert.equal(full.detailOffered,undefined);
 });
+test('demo or unverified website content remains explicitly qualified in the customer reply',()=>{
+ const page=parsePage('<main><h1>Хүргэлт</h1><p>Жишиг хүргэлт 5000₮. Бодит үйлчилгээний нөхцөл одоогоор баталгаажаагүй байна.</p></main>','https://chimegee.mn/');
+ assert.equal(page.provisional,true);
+ const result=websiteResult('хүргэлт',[],[{...page,url:'https://chimegee.mn/'}]);assert.match(result.reply,/баталгаажаагүй жишиг мэдээлэл/);
+});

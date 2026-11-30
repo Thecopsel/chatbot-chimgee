@@ -1,13 +1,13 @@
 import { Miniflare, convertV4MiniflareOptions, Log, LogLevel } from 'miniflare';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 
 const sent = [];
 const mf = new Miniflare(convertV4MiniflareOptions({
   log: new Log(LogLevel.WARN), cf: false,
   name: 'chimeg-worker-test', modules: true, scriptPath: 'dist/worker/worker-entry.js',
   compatibilityDate: '2026-11-30',
-  bindings: { META_VERIFY_TOKEN: 'local-test-verify', META_APP_SECRET: 'local-test-secret', META_PAGE_ACCESS_TOKEN: 'local-test-page' },
+  bindings: { META_VERIFY_TOKEN: 'local-test-verify', META_APP_SECRET: 'local-test-secret', META_PAGE_ACCESS_TOKEN: 'local-test-page', ORDER_ADMIN_KEY_HASH: createHash('sha256').update('runtime-test-merchant-key').digest('hex') },
   durableObjects: { MESSAGE_SESSIONS: { className: 'MessengerSession', useSQLite: true } },
   ratelimits: { CHAT_RATE_LIMITER: { namespace_id: '1001', simple: { limit: 20, period: 60 } } },
   assets: { directory: './public', binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
@@ -22,7 +22,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     if (request.method === 'GET') {
       if (new URL(request.url).pathname.endsWith('/posts')) {
         assert.equal(request.headers.get('Authorization'), 'Bearer local-test-page');
-        return Response.json({ data: [{ id: '100228752830527_777', message: 'Тестийн торгон дээл 250000₮. Цэнхэр өнгө.', created_time: '2026-11-30T10:00:00Z' }] });
+        return Response.json({ data: [{ id: '100228752830527_777', message: 'Тестийн торгон дээл. Цэнхэр өнгө.\nҮнэ 250000₮.', created_time: '2026-11-30T10:00:00Z' }] });
       }
       assert.equal(new URL(request.url).pathname, '/v23.0/me');
       assert.ok(new URL(request.url).searchParams.get('appsecret_proof'));
@@ -60,9 +60,9 @@ try {
   }
   assert.equal(postsStatus.state, 'ready'); assert.equal(postsStatus.textPostCount, 1);
   assert.equal(postsStatus.imagesRead, false); assert.equal(postsStatus.historyComplete, true);
-  const postChat = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'торгон дээл үнэ' }) });
+  const postChat = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'пост торгон дээл' }) });
   const postReply = await postChat.json();
-  assert.equal(postReply.kind, 'page_post'); assert.match(postReply.reply, /250000₮/); assert.match(postReply.reply, /лавлаарай/);
+  assert.equal(postReply.kind, 'page_post'); assert.doesNotMatch(postReply.reply, /250000/); assert.match(postReply.reply, /лавлаарай/);
   let siteStatus;
   for (let i=0;i<50;i++) {
     siteStatus=await(await mf.dispatchFetch('https://example.test/website-status')).json();
@@ -85,6 +85,27 @@ try {
     assert.equal(page.status, 200, path);
     assert.match(await page.text(), /9912 9016/);
   }
+  for (const path of ['/order','/orders-admin']) {
+    const page=await mf.dispatchFetch('https://example.test'+path);
+    assert.ok([200,301,302,307,308].includes(page.status));
+  }
+  const orderSession=await mf.dispatchFetch('https://example.test/api/orders/session');
+  const customerCookie=orderSession.headers.get('Set-Cookie').split(';')[0];
+  const orderInput={name:'Runtime test',phone:'99112233',product:'Test only garment',variant:'blue, measurements pending',quantity:1,delivery:'pickup',area:'',note:'Automated local test',consent:true,idempotencyKey:'abcdef0123456789abcdef0123456789',receiptToken:'b'.repeat(64)};
+  const createOrder=await mf.dispatchFetch('https://example.test/api/orders',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test',Cookie:customerCookie},body:JSON.stringify(orderInput)});
+  assert.equal(createOrder.status,201,await createOrder.clone().text());const saved=(await createOrder.json()).order;assert.equal(saved.status,'pending_review');
+  assert.equal((await mf.dispatchFetch('https://example.test/api/orders/'+saved.reference)).status,404);
+  const duplicateOrder=await mf.dispatchFetch('https://example.test/api/orders',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test',Cookie:customerCookie},body:JSON.stringify(orderInput)});
+  assert.equal((await duplicateOrder.json()).order.reference,saved.reference);
+  assert.equal((await mf.dispatchFetch('https://example.test/api/staff/orders')).status,401);
+  const staffLogin=await mf.dispatchFetch('https://example.test/api/staff/orders/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test'},body:JSON.stringify({key:'runtime-test-merchant-key'})});
+  assert.equal(staffLogin.status,200);const staffCookie=staffLogin.headers.get('Set-Cookie').split(';')[0];
+  const updateOrder=await mf.dispatchFetch('https://example.test/api/staff/orders/'+saved.reference,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test',Cookie:staffCookie},body:JSON.stringify({status:'confirmed',quotePrice:150000,statusNote:'Confirmed in local test'})});
+  assert.equal(updateOrder.status,200);
+  const receiptOrder=await mf.dispatchFetch('https://example.test/api/orders/'+saved.reference,{headers:{'X-Order-Receipt':orderInput.receiptToken}});
+  assert.equal((await receiptOrder.json()).order.status,'confirmed');
+  await mf.dispatchFetch('https://example.test/api/staff/orders/'+saved.reference,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test',Cookie:staffCookie},body:JSON.stringify({action:'delete'})});
+  assert.equal((await mf.dispatchFetch('https://example.test/api/orders/'+saved.reference,{headers:{Cookie:customerCookie}})).status,404);
   const challenge = await mf.dispatchFetch('https://example.test/webhook?hub.mode=subscribe&hub.verify_token=local-test-verify&hub.challenge=real-runtime-test');
   assert.equal(challenge.status, 200);
   assert.equal(await challenge.text(), 'real-runtime-test');
@@ -94,6 +115,7 @@ try {
   await incoming('menu', 'Цэс');
   await waitForCount(1);
   assert.match(sent[0].message.text, /Chimeg Fashion/);
+  assert.deepEqual(Object.keys(sent[0].message), ['text']);
   await incoming('choice', '1');
   await waitForCount(2);
   assert.match(sent[1].message.text, /Манай дэлгүүрийн талаар/);
@@ -110,5 +132,5 @@ try {
   }
   const limited = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
   assert.equal(limited.status, 429);
-  console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit, Page text sync, website crawling and grounded retrieval. Meta delivery/posts mocked; no public deployment.');
+  console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit, Page text sync, website crawling, private/idempotent web requests, merchant auth/status updates/deletion and grounded retrieval. Meta delivery/posts mocked; no public deployment.');
 } finally { await mf.dispose(); }

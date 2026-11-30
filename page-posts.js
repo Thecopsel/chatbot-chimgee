@@ -4,6 +4,7 @@ import { normalize } from './bot.js';
 const json = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
 const stop = new Set('post postiin postnii shine suuliin medeelel medeeleliig talaar deer orson tanai tanaih baina bna uu ve be yu bi nadad ogooch heleech haruul zurag zuragnuud zar une hed yamar'.split(' '));
 export function postResult(message, history, posts, status = {}) {
+  posts = posts.map(post=>({...post,message:post.message.replace(/https?:\/\/(?:www\.|m\.)?(?:facebook\.com|fb\.com|fb\.watch)\/\S+/gi,'').split(/\n|(?<=[.!?])\s+/).filter(line=>!/[₮]|төгрөг|\bMNT\b|үнэ|үнэгүй|хямдрал|хөнгөл|үлдэгдэл|бэлэн|буцаа|солих/i.test(line)).join('\n')})).filter(post=>post.message.trim());
   const query = normalize(message);
   const last = history.findLast(turn => turn.role === 'assistant');
   const detailed = detailAccepted(message, history);

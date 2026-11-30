@@ -7,13 +7,13 @@ function storage() {
  return { get: async k => db.get(k), put: async (k,v) => {db.set(k,v);}, delete: async k => db.delete(k), list: async ({prefix}) => new Map([...db].filter(([k])=>k.startsWith(prefix))) };
 }
 const env = { META_APP_SECRET: 'test-secret', META_PAGE_ACCESS_TOKEN: 'test-token' };
-const post = { id: '123_1', message: 'Торгон дээл 250000₮. Цэнхэр өнгө.', created_time: '2026-11-30T10:00:00Z' };
+const post = { id: '123_1', message: 'Торгон дээл. Цэнхэр өнгө.\nҮнэ 250000₮.', created_time: '2026-11-30T10:00:00Z' };
 test('dated Page text is grounded in the post and warns that price/stock must be checked', () => {
  const result = postResult('торгон дээл үнэ', [], [post]);
- assert.match(result.reply, /2026-11-30/); assert.match(result.reply, /250000₮/);
+ assert.match(result.reply, /2026-11-30/); assert.doesNotMatch(result.reply, /250000/);
  assert.match(result.reply, /лавлаарай/); assert.equal(result.topicId, 'post:123_1');
  assert.equal(postResult('будаатай хоол', [], [post]), null);
- assert.match(postResult('хэмжээ нь', [{role:'assistant', topicId:result.topicId}], [post]).reply, /250000/);
+ assert.match(postResult('хэмжээ нь', [{role:'assistant', topicId:result.topicId}], [post]).reply, /торгон|Торгон/);
 });
 test('sync uses authenticated bounded Graph requests, backfills older posts and refreshes edited/deleted posts', async () => {
  const db = storage(); const urls = [];
@@ -27,7 +27,7 @@ test('sync uses authenticated bounded Graph requests, backfills older posts and 
  const status = await lib.sync(); assert.equal(status.state, 'ready'); assert.equal(status.historyComplete, true);
  assert.equal(status.textPostCount, 2); assert.equal(urls.length, 2); assert.ok(urls[1].includes('after=older'));
  const found = await (await lib.fetch(new Request('https://internal/posts-search', {method:'POST', body:JSON.stringify({message:'торгон дээл үнэ',history:[]})}))).json();
- assert.match(found.result.reply, /250000/);
+ assert.match(found.result.reply, /торгон|Торгон/);
  const meta = await db.get('posts:meta'); await db.put('posts:meta', {...meta, attemptAt: 0});
  lib.fetcher = async () => Response.json({data:[{...post,message:'Торгон дээл шинэ тайлбар'}]});
  await lib.sync(); assert.equal((await lib.status()).textPostCount,1); assert.equal(await db.get('post:123_2'),undefined);

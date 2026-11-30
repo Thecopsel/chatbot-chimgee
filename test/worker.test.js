@@ -78,8 +78,8 @@ test('Durable session survives instance replacement, deduplicates, preserves FIF
   db.clearAlarm(); await session.alarm();
   assert.match(sent[0].message.text, /Chimeg Fashion/);
   assert.match(sent[1].message.text, /Манай дэлгүүрийн талаар/);
-  assert.ok(sent[1].message.quick_replies.length);
-  assert.ok(sent[1].message.quick_replies.every(item => Array.from(item.title).length <= 20));
+  assert.equal(sent[1].message.quick_replies, undefined);
+  assert.deepEqual(Object.keys(sent[1].message), ['text']);
   assert.deepEqual(await (await session.fetch(request('/enqueue', event('first', 'Цэс')))).json(), { status: 'duplicate' });
   assert.equal((await db.list({ prefix: 'job:' })).size, 0);
   assert.equal(sent.length, 2);
@@ -162,7 +162,7 @@ test('health reports missing configuration names without exposing secret values'
   const response = await worker.fetch(request('/health'), env);
   const raw = await response.text();
   const data = JSON.parse(raw);
-  assert.equal(data.release, 'shop-website-v5');
+  assert.equal(data.release, 'shop-checkout-v6');
   assert.equal(data.checks.appSecret, true);
   assert.equal(data.checks.pageAccessToken, true);
   assert.equal(data.messengerConfigured, true);
@@ -220,7 +220,7 @@ test('read-only connection check is rate limited and does not request missing cr
   const response = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: limiter });
   const data = await response.json();
   assert.equal(data.meta.credentials, 'missing');
-  assert.equal(data.release, 'shop-website-v5');
+  assert.equal(data.release, 'shop-checkout-v6');
   const limited = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
   assert.equal(limited.status, 429);
 });
@@ -232,15 +232,16 @@ test('cron refreshes both Page posts and the website through separate durable li
  assert.deepEqual(called.map(x=>x.url),['https://internal/posts-sync','https://internal/website-sync']);
  assert.ok(called.every(x=>x.options.method==='POST'));
 });
-test('confirmed Messenger requests persist once; unavailable Page Inbox handover keeps the acknowledgement',async t=>{
- const db=storage(),sent=[];
- await db.put('context',{at:Date.now(),history:[{role:'assistant',content:'Илгээх үү?',topicId:'orders-1',flow:{kind:'order',step:'confirm',data:{product:'H-12',variant:'хөх M',quantity:'1',name:'Тест',phone:'99112233',delivery:'Дэлгүүрээс авах'}}}]});
- const session=new MessengerSession({storage:db},config,async(url,init)=>{
-  if(String(url).endsWith('/pass_thread_control'))return Response.json({error:{code:200,message:'provider body must stay private'}},{status:403});
-  sent.push(JSON.parse(init.body));return Response.json({message_id:'sent'});
- });
- const payload=event('confirmed-order','тийм');await session.fetch(request('/enqueue',payload));db.clearAlarm();await session.alarm();
- const records=await db.list({prefix:'request:'});assert.equal(records.size,1);
- const stored=[...records.values()][0];assert.equal(stored.status,'pending_review');assert.equal(stored.data.product,'H-12');assert.match(sent[0].message.text,/Хүсэлт CF-/);assert.doesNotMatch(sent[0].message.text,/захиалга батлагдлаа|шилжүүллээ/);
- await session.fetch(request('/enqueue',payload));db.clearAlarm();await session.alarm();assert.equal(sent.length,1);assert.equal((await db.list({prefix:'request:'})).size,1);
+test('staff requests send plain text only and attempt Page Inbox handover without claiming success',async()=>{
+ const db=storage(),sent=[],calls=[];
+ const session=new MessengerSession({storage:db},config,async(url,init)=>{calls.push(String(url));if(String(url).endsWith('/pass_thread_control'))return Response.json({error:{code:200}},{status:403});sent.push(JSON.parse(init.body));return Response.json({message_id:'sent'});});
+ await session.fetch(request('/enqueue',event('staff-request','хүнтэй холбох')));db.clearAlarm();await session.alarm();
+ assert.equal(sent.length,1);assert.deepEqual(Object.keys(sent[0].message),['text']);assert.match(sent[0].message.text,/9912 9016/);assert.ok(calls.some(x=>x.endsWith('/pass_thread_control')));assert.doesNotMatch(sent[0].message.text,/шилжүүллээ/);
+});
+test('price, stock and returns never fall back to Facebook after the website lookup misses',async()=>{
+ const calls=[];
+ const env={...config,CHAT_RATE_LIMITER:{limit:async()=>({success:true})},MESSAGE_SESSIONS:{idFromName:name=>name,get:id=>({fetch:async(url)=>{calls.push({id,url});return Response.json({result:null});}})}};
+ for(const message of ['торгон дээл үнэ','бэлэн байгаа бараа','солих буцаах нөхцөл']){
+  const response=await worker.fetch(request('/api/chat',{message}),env);assert.equal(response.status,200);const data=await response.json();assert.ok(data.reply.length>20);assert.ok(!calls.some(x=>x.id==='page-post-library'));
+ }
 });

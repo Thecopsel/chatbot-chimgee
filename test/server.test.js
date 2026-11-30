@@ -92,3 +92,7 @@ test('serves public privacy and data deletion instructions with actual contact a
   assert.equal(deletion.status, 200);
   assert.match(await deletion.text(), /автомат устгалын товч биш/);
 });
+test('Node preview sends checkout to the protected Cloudflare service instead of presenting an unusable local form',async t=>{
+ const url=await server(t);
+ const response=await fetch(url+'/order?product=Test',{redirect:'manual'});assert.equal(response.status,302);assert.equal(response.headers.get('Location'),'https://chatbot-chimgee.anarbayr444.workers.dev/order?product=Test');
+});

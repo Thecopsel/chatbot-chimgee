@@ -1,0 +1,23 @@
+const $=id=>document.getElementById(id);
+const names={pending_review:'Шалгаж байна',confirmed:'Баталгаажсан',preparing:'Бэлтгэж байна',ready:'Авахад бэлэн',shipped:'Хүргэлтэд гарсан',completed:'Дууссан',cancelled:'Цуцлагдсан'};
+let active=false,editing=false;
+function node(tag,text,className){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;}
+async function api(path,options={}){const response=await fetch(path,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json',...options.headers},signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok){const error=new Error(data.error||'Түр саатлаа.');error.status=response.status;throw error;}return data;}
+function dashboard(show){active=show;$('login').hidden=show;$('dashboard').hidden=!show;}
+function card(order){
+ const el=node('article',undefined,'record');el.append(node('h3',order.reference),node('span',names[order.status],'status'));
+ const tel=node('a',`${order.data.name} · ${order.data.phone}`);tel.href='tel:'+order.data.phone;el.append(tel,node('p',`${order.data.product}\n${order.data.variant} · ${order.data.quantity} ш\n${order.data.delivery==='pickup'?'Дэлгүүрээс авах':'Хүргүүлэх · '+order.data.area}${order.data.note?'\nХүсэлт: '+order.data.note:''}`),node('small','Үүссэн: '+new Date(order.createdAt).toLocaleString('mn-MN')));
+ const controls=node('div',undefined,'row'),statusLabel=node('label','Төлөв'),select=node('select');
+ for(const[value,label]of Object.entries(names)){const option=node('option',label);option.value=value;select.append(option);}select.value=order.status;statusLabel.append(select);
+ const priceLabel=node('label','Баталгаажуулах үнэ · ₮'),price=node('input');price.type='number';price.min='0';price.max='1000000000';price.placeholder='Тодорхойгүй бол хоосон';price.value=order.quotePrice===null?'':order.quotePrice;priceLabel.append(price);controls.append(statusLabel,priceLabel);el.append(controls);
+ const noteLabel=node('label','Хэрэглэгчид харагдах тайлбар'),note=node('textarea');note.maxLength=500;note.value=order.statusNote;noteLabel.append(note);el.append(noteLabel);
+ for(const input of [select,price,note])input.addEventListener('input',()=>{editing=true;});
+ const message=node('p',undefined,'small'),save=node('button','Хадгалах','secondary');save.type='button';save.onclick=async()=>{save.disabled=true;try{await api('/api/staff/orders/'+order.reference,{method:'POST',body:JSON.stringify({status:select.value,quotePrice:price.value===''?null:Number(price.value),statusNote:note.value})});editing=false;message.textContent='Хадгаллаа ✓';await load();}catch(error){message.textContent=error.message;}finally{save.disabled=false;}};
+ const remove=node('button','Устгах','secondary danger');remove.type='button';remove.onclick=async()=>{if(!confirm(order.reference+' хүсэлтийн мэдээллийг бүрмөсөн устгах уу?'))return;remove.disabled=true;try{await api('/api/staff/orders/'+order.reference,{method:'POST',body:JSON.stringify({action:'delete'})});editing=false;await load();}catch(error){message.textContent=error.message;remove.disabled=false;}};el.append(save,remove,message);return el;
+}
+async function load(){try{const {orders}=await api('/api/staff/orders');dashboard(true);$('records').replaceChildren(...orders.map(card));$('staff-message').textContent=orders.length?'Хэрэглэгч зөвхөн өөрийн хүсэлтийн төлөвийг харах боломжтой.':'Одоогоор хүсэлт алга байна.';}catch(error){if(error.status===401)dashboard(false);else $('staff-message').textContent=error.message;}}
+$('login-form').onsubmit=async event=>{event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;try{await api('/api/staff/orders/login',{method:'POST',body:JSON.stringify({key:$('admin-key').value})});$('admin-key').value='';$('login-error').textContent='';await load();}catch(error){$('login-error').textContent=error.message;}finally{button.disabled=false;}};
+$('refresh').onclick=()=>{editing=false;load();};$('logout').onclick=async()=>{await api('/api/staff/orders/logout',{method:'POST',body:'{}'});editing=false;$('records').replaceChildren();dashboard(false);};
+setInterval(()=>{if(active&&!editing&&!document.hidden)load();},30000);load();
+
+$('lookup').onclick=async()=>{const ref=$('lookup-reference').value.trim().toUpperCase();if(!/^CF-[A-F0-9]{12}$/.test(ref)){$('staff-message').textContent='CF- үсгээр эхэлсэн хүсэлтийн бүтэн дугаараа оруулна уу.';return;}try{const {order}=await api('/api/staff/orders/'+ref);editing=false;$('records').replaceChildren(card(order));$('staff-message').textContent='Хүсэлт олдлоо.';}catch(error){$('staff-message').textContent=error.message;}};

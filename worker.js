@@ -1,6 +1,7 @@
+import { OrderStore, handleOrderApi } from './orders.js';
 import { WebsiteLibrary, answerWithWebsite } from './website.js';
 import { PagePostLibrary, answerWithPosts } from './page-posts.js';
-import { historyFrom, assistantTurn, openingTurn } from './conversation.js';
+import { historyFrom, assistantTurn, openingTurn, freshReply } from './conversation.js';
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 import { checkMetaConnection } from './connection-check.js';
@@ -68,10 +69,13 @@ async function customerAnswer(message, history, env, messenger = false) {
     const {serviceAction, requestHandover, ...safe}=base;
     return {...safe,reply:'Хүсэлтийг бүртгүүлэх бол манай Page-ийн Messenger-ээр бичээрэй, эсвэл 9912 9016-д холбогдоорой. Одоогоор хүсэлт илгээгдээгүй.'};
   }
+  if (['order_link','shopping_dialog'].includes(base.kind)) return base;
   if (base.kind==='request_flow' || base.kind==='shopping' && base.topicId==='sizes-1') return base;
   const site = await answerWithWebsite(message, history, base, env);
-  if (site.kind === 'website') return site;
-  return answerWithPosts(message, history, site, env);
+  if (site.kind === 'website') return freshReply(site, history);
+  const sourceSensitive = ['shop-7','shop-8','orders-4','orders-5','orders-7'].includes(base.topicId) || /үнэ|үнийн|хэдэн төгрөг|хямдрал|хөнгөлөлт|урамшуулал|үлдэгдэл|бэлэн|буцаа|солих|\b(?:une|uniin|price|stock|hyamdral|hungulult|sale|discount|belen|uldegdel|refund|return|solih|butsaah)\b/i.test(message);
+  if(sourceSensitive) return freshReply(site.kind==='website_unavailable'?site:base,history);
+  return freshReply(await answerWithPosts(message, history, site, env), history);
 }
 export default {
   async scheduled(event, env, ctx) {
@@ -83,13 +87,15 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-website-v5', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
+      const orderApi = await handleOrderApi(request, env);
+      if (orderApi) return orderApi;
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-checkout-v6', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
       if (request.method === 'GET' && url.pathname === '/connection-check') {
         if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Diagnostic rate limiter is not configured' });
         const budget = await env.CHAT_RATE_LIMITER.limit({ key: 'read-only-meta-connection-check' });
         if (!budget.success) return json(429, { error: 'Түр хүлээгээд дахин шалгана уу.' });
         const meta = await checkMetaConnection(env, publicStore().pageId);
-        return json(200, { release: 'shop-website-v5', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+        return json(200, { release: 'shop-checkout-v6', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
       }
       if (request.method === 'GET' && url.pathname === '/website-status') {
         const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
@@ -109,7 +115,7 @@ export default {
         }
         return json(403, { error: 'Webhook баталгаажуулалт амжилтгүй.' });
       }
-      if (request.method === 'GET' && ['/', '/app.js', '/style.css', '/privacy', '/privacy.html', '/data-deletion', '/data-deletion.html'].includes(url.pathname)) {
+      if (request.method === 'GET' && ['/', '/app.js', '/style.css', '/order', '/order.html', '/order.js', '/orders.css', '/orders-admin', '/orders-admin.html', '/orders-admin.js', '/privacy', '/privacy.html', '/data-deletion', '/data-deletion.html'].includes(url.pathname)) {
         if (!env.ASSETS) return json(503, { error: 'Хуудас одоогоор нээгдэхгүй байна. Та түр хүлээгээд дахин оролдоно уу.' });
         const response = await env.ASSETS.fetch(request);
         const secured = new Response(response.body, response);
@@ -168,8 +174,9 @@ export default {
 // One durable session per Page/sender, with persistent jobs and numeric-menu history.
 // SQLite-backed Durable Objects support the transactional KV API used here.
 export class MessengerSession {
-  constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; this.posts = new PagePostLibrary(this.storage, env, publicStore().pageId, fetcher); this.website = new WebsiteLibrary(this.storage, fetcher); }
+  constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; this.posts = new PagePostLibrary(this.storage, env, publicStore().pageId, fetcher); this.website = new WebsiteLibrary(this.storage, fetcher); this.orders = new OrderStore(this.storage); }
   async fetch(request) {
+    if (new URL(request.url).pathname === '/store-orders') return this.orders.fetch(request);
     if (['/website-sync', '/website-status', '/website-search'].includes(new URL(request.url).pathname)) {
       if (new URL(request.url).pathname !== '/website-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('site:meta');
@@ -220,7 +227,7 @@ export class MessengerSession {
     const response = await this.fetcher(`https://graph.facebook.com/${version}/me/messages`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.env.META_PAGE_ACCESS_TOKEN}` },
       signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: { text, ...(suggestions.length ? { quick_replies: suggestions.slice(0, 13).map(title => ({ content_type: 'text', title: Array.from(title).slice(0, 20).join(''), payload: title })) } : {}) } })
+      body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: { text } })
     });
     if (!response.ok) {
       let detail;
@@ -229,6 +236,7 @@ export class MessengerSession {
     }
   }
   async alarm() {
+    if (await this.storage.get('store:initialized')) return this.orders.alarm();
     if (this.processing) return this.processing;
     this.processing = this.processOne().catch(async () => {
       // Storage/setup errors occur outside the provider-send try block as well.
@@ -270,7 +278,7 @@ export class MessengerSession {
       const message = (typeof job.event.message.quick_reply?.payload === 'string' ? job.event.message.quick_reply.payload : job.event.message.text || '').trim();
       const history = context?.history || [];
       // Save the response before delivery so retries retain exactly the same menu/context.
-      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 5)) {
+      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 6)) {
         job.message = message;
         job.result = !message && job.event.message.attachments
           ? { reply: 'Одоогоор зураг, дуу, файлыг уншиж тайлбарлах боломжгүй байна. Та асуултаа текстээр бичиж эсвэл “Цэс” гэж илгээгээрэй.', suggestions: ['Цэс'] }
@@ -292,7 +300,7 @@ export class MessengerSession {
           delete job.result.serviceAction;
         }
         job.result = openingTurn(job.result, history);
-        job.result.responseVersion = 5;
+        job.result.responseVersion = 6;
         await this.storage.put(key, job);
       }
       const chars = Array.from(job.result.reply);

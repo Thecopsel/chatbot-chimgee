@@ -50,7 +50,7 @@ export function parsePage(html, url) {
   const main = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] || /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] || html;
   const text = clean(main.replace(/<(script|style|noscript|svg|nav|header|footer|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<\/(?:p|div|li|h[1-6]|section|article)>|<br\s*\/?\s*>/gi,'\n'));
   const combined = [...new Set([...structured,text].filter(Boolean))].join('\n\n').slice(0,32000);
-  return { title, text: combined, links: [...new Set(links)], scripts, readable: combined.length >= 60, truncated: combined.length === 32000 };
+  return { title, text: combined, provisional: /жишиг|демо|demo|бодит[^.]{0,80}баталгаажаагүй/i.test(combined), links: [...new Set(links)], scripts, readable: combined.length >= 60, truncated: combined.length === 32000 };
 }
 function robotRules(text) {
   let active = false; const rules = [];
@@ -80,8 +80,8 @@ async function readPublic(url, fetcher) {
   throw new Error('redirect_limit');
 }
 const ignore = new Set('site sait saitiin website web websait veebsait vebsait deer deerh tanai tanaih baina bna medeelel talaar une ni n ve be uu yu hed yamar ogooch heleech avah baina bolon'.split(' '));
-export function websiteResult(message, history, docs) {
-  const query=normalize(message); const words=query.split(' ').filter(w=>w.length>=3 && !ignore.has(w));
+export function websiteResult(message, history, docs, lookupQuery = message) {
+  const query=normalize(lookupQuery); const words=query.split(' ').filter(w=>w.length>=3 && !ignore.has(w));
   const last=history.findLast(x=>x.role==='assistant');
   const detailed=detailAccepted(message,history);
   const previous = (detailed || /^(?:ter|ene|delgerengui|une n(?:i)?|hemjee n(?:i)?|ongo n(?:i)?|material n(?:i)?)$/.test(query)) && last?.topicId?.startsWith('website:') ? last.topicId.slice(8) : null;
@@ -93,13 +93,19 @@ export function websiteResult(message, history, docs) {
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score || a.doc.url.length-b.doc.url.length);
   if (!hits.length) return null;
   const doc=hits[0].doc;
+  const provisional=doc.provisional || /жишиг|демо|demo|бодит[^.]{0,80}баталгаажаагүй/i.test(doc.text);
   const lines=doc.text.split(/\n+/).filter(Boolean);
   const ranked=lines.map((line,index)=>({line,index,score:words.filter(w=>normalize(line).includes(w)).length})).sort((a,b)=>b.score-a.score || a.index-b.index);
   // Keep the factual excerpt near matching terms, without synthesizing absent claims.
-  const start=previous || !ranked[0]?.score ? 0 : Math.max(0,ranked[0].index-1);
-  const excerpt=sourceExcerpt(lines.slice(start,start+(detailed?30:4)).join('\n'),detailed?3000:420);
+  const start=previous || !ranked[0]?.score ? 0 : ranked[0].index;
+  let excerptText=lines.slice(start,start+(detailed?30:4)).join('\n');
+  if (!detailed && /\b(?:une|uniin|price|hed)\b/.test(normalize(message))) {
+    const priceLine=lines.slice(start,start+5).find(line=>/\d[\d ,.]*(?:₮|\s*MNT)|үнэ\s*[:：]?\s*\d/i.test(line));
+    if(priceLine)excerptText=[lines[start],priceLine].filter((line,index,array)=>array.indexOf(line)===index).join('\n');
+  }
+  const excerpt=sourceExcerpt(excerptText,detailed?3000:220);
   const detailOffered=!detailed && doc.text.length>excerpt.length;
-  return {mode:'local',responseVersion:5,kind:'website',topicId:`website:${doc.url}`,suggestions:[],...(detailOffered?{detailOffered:true}:{}),reply:`Манай вэбсайтын “${doc.title}” хуудсанд:\n\n${excerpt}\n\nДэлгэрэнгүй: ${doc.url}\n\nҮнэ, үлдэгдлийг 9912 9016-д лавлаарай.${detailOffered?'\n\nДэлгэрэнгүй тайлбарлах уу?':''}`};
+  return {mode:'local',responseVersion:5,kind:'website',topicId:`website:${doc.url}`,suggestions:[],...(detailOffered?{detailOffered:true}:{}),reply:`${provisional ? 'Сайтын баталгаажаагүй жишиг мэдээлэл:' : 'Сайтын мэдээлэл:'}\n${excerpt}\n\n${doc.url}${detailOffered?'\nДэлгэрэнгүй тайлбарлах уу?':''}`};
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}
@@ -140,7 +146,7 @@ export class WebsiteLibrary {
         if(/just a moment|attention required|access denied/i.test(page.title)){meta.failed=(meta.failed||0)+1;continue;}
         if(!page.readable){meta.scriptOnly=(meta.scriptOnly||0)+1;continue;}
         if(page.truncated)meta.failed=(meta.failed||0)+1;
-        await this.storage.put('site:doc:'+url,{url:source.url,title:page.title.slice(0,200),text:page.text,generation,checkedAt:new Date().toISOString()});
+        await this.storage.put('site:doc:'+url,{url:source.url,title:page.title.slice(0,200),text:page.text,provisional:page.provisional,generation,checkedAt:new Date().toISOString()});
       }
       const records=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
       // Remove pages no longer discoverable only after a successful full crawl.
@@ -155,8 +161,8 @@ export class WebsiteLibrary {
     if(path==='/website-status')return json(await this.status());
     const meta=await this.storage.get('site:meta');
     if(meta?.state!=='ready'||!meta.lastSync||Date.now()-Date.parse(meta.lastSync)>24*3600000)return json({result:null});
-    const {message,history=[]}=await request.json();const docs=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
-    return json({result:websiteResult(message,history,[...docs.values()].filter(d=>Date.now()-Date.parse(d.checkedAt)<24*3600000))});
+    const {message,history=[],lookupQuery}=await request.json();const docs=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
+    return json({result:websiteResult(message,history,[...docs.values()].filter(d=>Date.now()-Date.parse(d.checkedAt)<24*3600000),lookupQuery || message)});
   }
 }
 export async function answerWithWebsite(message,history,result,env){
@@ -164,7 +170,7 @@ export async function answerWithWebsite(message,history,result,env){
   const explicit=/\b(?:sait|saitiin|site|website|websait|veebsait|vebsait|chimegee mn)\b/.test(q);
   const eligible=['fallback','website','shopping'].includes(result.kind)||['shop-7','shop-8'].includes(result.topicId)||/^(?:styles|clothes|details|orders)-/.test(result.topicId||'')||last?.topicId?.startsWith('website:')||explicit;
   if(!eligible||!env.MESSAGE_SESSIONS)return result;
-  try{const stub=env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));const response=await stub.fetch('https://internal/website-search',{method:'POST',body:JSON.stringify({message:result.catalogQuery || message,history})});const data=await response.json();if(data.result)return data.result;}catch{/* A website failure must not stop a customer reply. */}
+  try{const stub=env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));const response=await stub.fetch('https://internal/website-search',{method:'POST',body:JSON.stringify({message,lookupQuery:result.catalogQuery || message,history})});const data=await response.json();if(data.result)return data.result;}catch{/* A website failure must not stop a customer reply. */}
   if(explicit && result.topicId!=='shop-5')return {...result,kind:'website_unavailable',suggestions:[],reply:'Сайтаас тохирох мэдээлэл олдсонгүй. Загварын нэр эсвэл кодыг бичээрэй. https://chimegee.mn/'};
   return result;
 }

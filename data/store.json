@@ -40,5 +40,7 @@
         "repair"
       ]
     }
-  ]
+  ],
+  "orderUrl": "https://chatbot-chimgee.anarbayr444.workers.dev/order",
+  "commercialFactsSource": "website_only"
 }

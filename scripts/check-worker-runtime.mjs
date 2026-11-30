@@ -46,11 +46,13 @@ try {
   const connection = await (await mf.dispatchFetch('https://example.test/connection-check')).json();
   assert.equal(connection.meta.credentials, 'accepted');
   assert.equal(connection.meta.pageMatches, true);
-  const namespace = await mf.getDurableObjectNamespace('MESSAGE_SESSIONS');
-  const library = namespace.get(namespace.idFromName('page-post-library'));
-  const sync = await (await library.fetch('https://internal/posts-sync', { method: 'POST' })).json();
-  assert.equal(sync.state, 'ready'); assert.equal(sync.textPostCount, 1);
-  const postsStatus = await (await mf.dispatchFetch('https://example.test/posts-status')).json();
+  let postsStatus;
+  for (let i = 0; i < 50; i++) {
+    postsStatus = await (await mf.dispatchFetch('https://example.test/posts-status')).json();
+    if (postsStatus.state === 'ready') break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(postsStatus.state, 'ready'); assert.equal(postsStatus.textPostCount, 1);
   assert.equal(postsStatus.imagesRead, false); assert.equal(postsStatus.historyComplete, true);
   const postChat = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'торгон дээл үнэ' }) });
   const postReply = await postChat.json();

@@ -152,7 +152,14 @@ export default {
 export class MessengerSession {
   constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; this.posts = new PagePostLibrary(this.storage, env, publicStore().pageId, fetcher); }
   async fetch(request) {
-    if (['/posts-sync', '/posts-status', '/posts-search'].includes(new URL(request.url).pathname)) return this.posts.fetch(request);
+    if (['/posts-sync', '/posts-status', '/posts-search'].includes(new URL(request.url).pathname)) {
+      // Bootstrap in the background; customer replies never wait on the Graph crawl.
+      if (new URL(request.url).pathname !== '/posts-sync' && typeof this.state.waitUntil === 'function') {
+        const meta = await this.storage.get('posts:meta');
+        if ((!meta || meta.state !== 'ready') && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.posts.sync());
+      }
+      return this.posts.fetch(request);
+    }
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/enqueue') return json(404, { error: 'Not found' });
     const event = await request.json();
     if (!validEvent(event)) return json(400, { error: 'Invalid message' });

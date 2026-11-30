@@ -1,0 +1,61 @@
+import { Miniflare, convertV4MiniflareOptions, Log, LogLevel } from 'miniflare';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+
+const sent = [];
+const mf = new Miniflare(convertV4MiniflareOptions({
+  log: new Log(LogLevel.WARN), cf: false,
+  name: 'chimeg-worker-test', modules: true, scriptPath: 'dist/worker/worker-entry.js',
+  compatibilityDate: '2026-11-30',
+  bindings: { META_VERIFY_TOKEN: 'local-test-verify', META_APP_SECRET: 'local-test-secret', META_PAGE_ACCESS_TOKEN: 'local-test-page' },
+  durableObjects: { MESSAGE_SESSIONS: { className: 'MessengerSession', useSQLite: true } },
+  ratelimits: { CHAT_RATE_LIMITER: { namespace_id: '1001', simple: { limit: 20, period: 60 } } },
+  assets: { directory: './public', binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
+  outboundService: async request => {
+    assert.equal(new URL(request.url).hostname, 'graph.facebook.com');
+    sent.push(await request.json());
+    return Response.json({ message_id: 'mocked-delivery' });
+  }
+}));
+async function waitForCount(count) {
+  for (let i = 0; i < 450; i++) {
+    if (sent.length >= count) return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error(`Expected ${count} deliveries, got ${sent.length}`);
+}
+async function incoming(mid, text) {
+  const raw = JSON.stringify({ object: 'page', entry: [{ id: 'page-1', messaging: [{ sender: { id: '123' }, message: { mid, text } }] }] });
+  const signature = `sha256=${createHmac('sha256', 'local-test-secret').update(raw).digest('hex')}`;
+  const response = await mf.dispatchFetch('https://example.test/webhook', { method: 'POST', headers: { 'x-hub-signature-256': signature }, body: raw });
+  assert.equal(response.status, 200, await response.text());
+}
+try {
+  const health = await (await mf.dispatchFetch('https://example.test/health')).json();
+  assert.equal(health.topicCount, 208);
+  assert.equal(health.messengerConfigured, true);
+  const html = await (await mf.dispatchFetch('https://example.test/')).text();
+  assert.match(html, /Chimeg Fashion/);
+  const challenge = await mf.dispatchFetch('https://example.test/webhook?hub.mode=subscribe&hub.verify_token=local-test-verify&hub.challenge=real-runtime-test');
+  assert.equal(challenge.status, 200);
+  assert.equal(await challenge.text(), 'real-runtime-test');
+  const chat = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'utas hed wee' }) });
+  assert.equal(chat.status, 200);
+  assert.match((await chat.json()).reply, /9912 9016/);
+  await incoming('menu', 'Цэс');
+  await waitForCount(1);
+  assert.match(sent[0].message.text, /Chimeg Fashion/);
+  await incoming('choice', '1');
+  await waitForCount(2);
+  assert.match(sent[1].message.text, /^Дэлгүүрийн мэдээлэл/);
+  await incoming('menu', 'Цэс');
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(sent.length, 2);
+  for (let i = 1; i < 20; i++) {
+    const response = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
+    assert.equal(response.status, 200);
+  }
+  const limited = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
+  assert.equal(limited.status, 429);
+  console.log('Actual workerd checks passed: bundled assets, 208 topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit. Meta delivery mocked; no public deployment.');
+} finally { await mf.dispose(); }

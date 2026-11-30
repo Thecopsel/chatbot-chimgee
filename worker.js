@@ -1,0 +1,202 @@
+import { answer, catalog } from './bot.js';
+import { publicStore } from './data/shop.js';
+
+const MAX_BODY = 65536;
+const HISTORY_TTL = 30 * 60 * 1000;
+const DEDUP_TTL = 24 * 60 * 60 * 1000;
+const headers = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+};
+const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } });
+const ready = env => Boolean(env.META_VERIFY_TOKEN && env.META_APP_SECRET && env.META_PAGE_ACCESS_TOKEN);
+
+export async function verifySignature(raw, signature, secret) {
+  if (!secret || !/^sha256=[a-f0-9]{64}$/.test(signature || '')) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const bytes = Uint8Array.from(signature.slice(7).match(/../g), value => parseInt(value, 16));
+  return crypto.subtle.verify('HMAC', key, bytes, raw);
+}
+async function readBody(request) {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY) { await reader.cancel(); throw new RangeError('body too large'); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  return bytes;
+}
+function validEvent(event) {
+  return event && typeof event.sender?.id === 'string' && /^\d{1,100}$/.test(event.sender.id)
+    && !event.message?.is_echo && typeof event.message?.mid === 'string' && event.message.mid.length > 0 && event.message.mid.length <= 512
+    && (typeof event.message.text === 'string' || Array.isArray(event.message.attachments));
+}
+function historyFrom(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 20) throw new Error('history');
+  return value.map(item => {
+    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || item.content.length > 4000) throw new Error('history');
+    return { role: item.role, content: item.content };
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS) });
+      if (request.method === 'GET' && url.pathname === '/api/store') return json(200, publicStore());
+      if (request.method === 'GET' && url.pathname === '/api/topics') return json(200, catalog());
+      if (request.method === 'GET' && url.pathname === '/webhook') {
+        if (env.META_VERIFY_TOKEN && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === env.META_VERIFY_TOKEN && url.searchParams.has('hub.challenge')) {
+          return new Response(url.searchParams.get('hub.challenge'), { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' } });
+        }
+        return json(403, { error: 'Webhook баталгаажуулалт амжилтгүй.' });
+      }
+      if (request.method === 'GET' && ['/', '/app.js', '/style.css'].includes(url.pathname)) {
+        if (!env.ASSETS) return json(503, { error: 'Static assets are not configured' });
+        const response = await env.ASSETS.fetch(request);
+        const secured = new Response(response.body, response);
+        for (const [name, value] of Object.entries(headers)) secured.headers.set(name, value);
+        return secured;
+      }
+      if (request.method !== 'POST' || !['/api/chat', '/webhook'].includes(url.pathname)) return json(404, { error: 'Олдсонгүй.' });
+      const raw = await readBody(request);
+      if (url.pathname === '/webhook' && !await verifySignature(raw, request.headers.get('x-hub-signature-256'), env.META_APP_SECRET)) return json(403, { error: 'Invalid signature' });
+      let body;
+      try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return json(400, { error: 'JSON хүсэлт шаардлагатай.' }); }
+      if (url.pathname === '/webhook') {
+        if (!ready(env) || !env.MESSAGE_SESSIONS) return json(503, { error: 'Messenger is not configured' });
+        if (body?.object !== 'page') return json(404, { error: 'Not a page event' });
+        if (!Array.isArray(body.entry) || body.entry.length > 100) return json(400, { error: 'Invalid entries' });
+        // Only acknowledge after every event is stored durably. Meta may retry on failure.
+        for (const entry of body.entry) {
+          for (const event of Array.isArray(entry?.messaging) ? entry.messaging : []) {
+            if (!validEvent(event)) continue;
+            const id = env.MESSAGE_SESSIONS.idFromName(`${entry.id || 'page'}:${event.sender.id}`);
+            const response = await env.MESSAGE_SESSIONS.get(id).fetch('https://session/enqueue', { method: 'POST', body: JSON.stringify(event) });
+            if (!response.ok) return json(503, { error: 'Message queue unavailable; retry later' });
+          }
+        }
+        return json(200, { received: true });
+      }
+      if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Chat rate limiter is not configured' });
+      const { success } = await env.CHAT_RATE_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'local-development' });
+      if (!success) return json(429, { error: 'Түр хүлээгээд дахин оролдоно уу.' });
+      if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json(400, { error: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.' });
+      let history;
+      try { history = historyFrom(body.history); } catch { return json(400, { error: 'Чатын түүхийн формат буруу байна.' }); }
+      return json(200, answer(body.message.trim(), history));
+    } catch (error) {
+      if (error instanceof RangeError) return json(413, { error: 'Хүсэлт хэт том байна.' });
+      console.error('Worker request failed; check runtime configuration.');
+      return json(500, { error: 'Серверийн алдаа гарлаа.' });
+    }
+  }
+};
+
+// One durable session per Page/sender, with persistent jobs and numeric-menu history.
+// SQLite-backed Durable Objects support the transactional KV API used here.
+export class MessengerSession {
+  constructor(state, env, fetcher = fetch) { this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); }
+  async fetch(request) {
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/enqueue') return json(404, { error: 'Not found' });
+    const event = await request.json();
+    if (!validEvent(event)) return json(400, { error: 'Invalid message' });
+    const now = Date.now();
+    const result = await this.storage.transaction(async txn => {
+      const record = await txn.get(`message:${event.message.mid}`);
+      if (record && (record.status === 'queued' || record.expires > now)) return 'duplicate';
+      const jobs = await txn.list({ prefix: 'job:', limit: 100 });
+      if (jobs.size >= 100) return 'busy';
+      const sequence = (await txn.get('sequence') || 0) + 1;
+      await txn.put('sequence', sequence);
+      const key = `job:${String(sequence).padStart(16, '0')}`;
+      await txn.put(key, { event, attempts: 0, sentChunks: 0 });
+      await txn.put(`message:${event.message.mid}`, { status: 'queued', key });
+      return 'queued';
+    });
+    if (result === 'busy') return json(429, { error: 'Queue full' });
+    const alarm = await this.storage.getAlarm();
+    // Bring forward a cleanup alarm, but retain retry backoff for existing queued work.
+    if (result === 'queued' && (alarm === null || alarm > now + HISTORY_TTL - 1000)) await this.storage.setAlarm(now + 250);
+    if (result === 'duplicate' && alarm === null) await this.storage.setAlarm(now + 250);
+    return json(200, { status: result });
+  }
+  async send(id, text, suggestions) {
+    const version = this.env.META_GRAPH_VERSION || 'v23.0';
+    if (!/^v\d+\.\d+$/.test(version)) throw new Error('Invalid Graph version');
+    const response = await this.fetcher(`https://graph.facebook.com/${version}/me/messages`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.env.META_PAGE_ACCESS_TOKEN}` },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: { text, ...(suggestions.length ? { quick_replies: suggestions.slice(0, 13).map(title => ({ content_type: 'text', title: Array.from(title).slice(0, 20).join(''), payload: title })) } : {}) } })
+    });
+    if (!response.ok) throw new Error(`Messenger HTTP ${response.status}`);
+  }
+  async alarm() {
+    const now = Date.now();
+    const records = await this.storage.list({ prefix: 'message:' });
+    for (const [key, record] of records) if (record.status !== 'queued' && record.expires <= now) await this.storage.delete(key);
+    let context = await this.storage.get('context');
+    if (context && now - context.at >= HISTORY_TTL) { await this.storage.delete('context'); context = undefined; }
+    const jobs = await this.storage.list({ prefix: 'job:', limit: 1 });
+    if (!jobs.size) {
+      if (records.size || context) await this.storage.setAlarm(now + HISTORY_TTL);
+      return;
+    }
+    const [key, job] = jobs.entries().next().value;
+    try {
+      const message = (typeof job.event.message.quick_reply?.payload === 'string' ? job.event.message.quick_reply.payload : job.event.message.text || '').trim();
+      const history = context?.history || [];
+      // Save the response before delivery so retries retain exactly the same menu/context.
+      if (!job.result) {
+        job.message = message;
+        job.result = !message && job.event.message.attachments
+          ? { reply: 'Одоогоор зураг, дуу, файл боловсруулахгүй. Асуултаа текстээр бичих эсвэл “Цэс” гэж илгээгээрэй.', suggestions: ['Цэс'] }
+          : (!message || message.length > 4000)
+            ? { reply: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.', suggestions: ['Цэс'] }
+            : answer(message, history);
+        await this.storage.put(key, job);
+      }
+      const chars = Array.from(job.result.reply);
+      const chunks = [];
+      for (let i = 0; i < chars.length; i += 1900) chunks.push(chars.slice(i, i + 1900).join(''));
+      for (let i = job.sentChunks; i < chunks.length; i++) {
+        await this.send(job.event.sender.id, chunks[i], i === chunks.length - 1 ? job.result.suggestions : []);
+        job.sentChunks = i + 1;
+        await this.storage.put(key, job);
+      }
+      await this.storage.transaction(async txn => {
+        if (job.message && job.message.length <= 4000) await txn.put('context', { at: now, history: [...history, { role: 'user', content: job.message }, { role: 'assistant', content: job.result.reply.slice(0, 4000) }].slice(-12) });
+        await txn.put(`message:${job.event.message.mid}`, { status: 'done', expires: now + DEDUP_TTL });
+        await txn.delete(key);
+      });
+      await this.storage.setAlarm(now + 250);
+    } catch {
+      job.attempts++;
+      if (job.attempts < 4) {
+        await this.storage.put(key, job);
+        await this.storage.setAlarm(now + 30000 * 2 ** (job.attempts - 1));
+      } else {
+        await this.storage.transaction(async txn => {
+          await txn.put(`message:${job.event.message.mid}`, { status: 'failed', expires: now + DEDUP_TTL });
+          await txn.delete(key);
+        });
+        console.error('Messenger job failed after four attempts; check Meta permissions and token.');
+        await this.storage.setAlarm(now + 250);
+      }
+    }
+  }
+}

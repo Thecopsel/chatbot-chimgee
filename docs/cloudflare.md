@@ -1,0 +1,100 @@
+# Cloudflare Workers дээр байрлуулах
+
+Чат, вэб интерфэйс болон Messenger webhook нэг Worker-д байрлана. OpenAI Sites болон ChatGPT/OpenAI API шаардлагагүй. Cloudflare-ийн үнэгүй төлөвлөгөөний хүсэлт, CPU, Durable Object storage/operations-ийн хязгаар үйлчилнэ; нөхцөл өөрчлөгдөж болох тул нийтлэх үед dashboard дээр шалга. Төлбөртэй төлөвлөгөөнд автоматаар шилжихгүй.
+
+## 1. Бэлдэх ба локал шалгах
+
+Node.js 22+ ашиглана. Репозиторийн root буюу package.json байгаа хавтаст:
+
+```sh
+npm ci
+npm test
+npm run build:worker
+npm run test:worker-runtime
+```
+
+Build нь deploy хийхгүй. Runtime шалгалт нь бодит workerd, SQLite Durable Object болон alarm, static assets, HMAC, цэсний түүх, давхардал, rate limit-ийг локал шалгана; Meta-ийн илгээх API-г mock ашиглаж орлоно.
+
+Хөгжүүлэхэд:
+
+```sh
+npm run dev:worker
+```
+
+8787 порт ашиглана. `.dev.vars.example`-ийн заавраар локал `.dev.vars` тохируулна; бодит утгыг Git-д бүү оруул. `.env` нь хуучин Node серверт ашиглагддаг бөгөөд Workers-д автоматаар дамжихгүй.
+
+Managed Cloud орчинд home хавтас бичих эрхгүй бол:
+
+```sh
+npm --cache /workspace/.npm-cache ci
+XDG_CONFIG_HOME=/workspace/.cloudflare-config WRANGLER_SEND_METRICS=false npm run build:worker
+```
+
+Proxy болон TLS тохиргоог өөрчлөхгүй. Cloudflare API-г орчны network policy зөвшөөрсөн байх хэрэгтэй.
+
+## 2. Cloudflare-д нэвтрэх
+
+Өөрийн компьютерт:
+
+```sh
+npx wrangler login
+npx wrangler whoami
+```
+
+Нэвтрэхдээ өөрийн бүртгэлийг браузерт баталгаажуулна. Cloud орчноос deploy хийлгэх бол Cloudflare dashboard-ийн API Tokens хэсэгт зөвхөн хэрэгтэй account-д зориулсан **Edit Cloudflare Workers** template-тай token үүсгэж, `CLOUDFLARE_API_TOKEN`-ийг environment-ийн нууц тохиргоонд, account ID-г `CLOUDFLARE_ACCOUNT_ID`-д оруулна. Токеныг чат/Git/скриншотод хуваалцахгүй. Энэ нь ChatGPT/OpenAI токен биш.
+
+Энэ орчинд `api.cloudflare.com` хандалт CONNECT 403-аар хаагдаж, `wrangler whoami` нэвтрээгүй гэж буцаасан. Cloudflare token/account ID болон API хандалт тохируулагдсаны дараа дахин шалгаж нийтэлнэ. Одоогоор public URL үүсээгүй.
+
+## 3. Worker нийтлэх
+
+```sh
+npm run deploy:worker
+```
+
+`wrangler.jsonc` нь `chatbot-chimgee` нэр, assets, rate-limit binding, SQLite Durable Object-ийн v1 migration-ийг тодорхойлно. Cloudflare хаягийн дэд домэйнээ эхний удаа сонгох шаардлага гарч болно. CLI-ийн **бодитоор буцаасан** HTTPS хаягийг ашиглана; таамаглаж URL үүсгэхгүй.
+
+Secrets байхгүй эхний deploy үед вэб чат ажиллана, Messenger webhook баталгаажуулах/хариулахад шаардлагатай тохиргоог нэхнэ.
+
+## 4. Meta-ийн нууц утгууд
+
+Дараах команд бүр нууц утгыг interactively асууна:
+
+```sh
+npx wrangler secret put META_VERIFY_TOKEN
+npx wrangler secret put META_APP_SECRET
+npx wrangler secret put META_PAGE_ACCESS_TOKEN
+```
+
+- `META_VERIFY_TOKEN`: өөрөө үүсгэсэн урт, санамсаргүй утга; Meta webhook-ийн Verify token-той ижил.
+- `META_APP_SECRET`: Meta App-ийн жинхэнэ secret. HMAC тооцох тул Worker Secret-д raw утга байх ёстой; outbound proxy placeholder байж болохгүй.
+- `META_PAGE_ACCESS_TOKEN`: Chimeg Fashion Page-ийн шаардлагатай эрхтэй token.
+
+Cloud environment-ийн variables/secrets нь Workers Secrets-д өөрөө очихгүй. Worker-д шууд дээрх командаар эсвэл Cloudflare dashboard-ийн Worker → Settings → Variables and Secrets хэсэгт тохируулна. Нууц утгыг `wrangler.jsonc`, source эсвэл deploy ZIP-д оруулахгүй.
+
+## 5. Meta webhook
+
+Meta App ID: `1879869440098166`. Messenger API Settings → Configure webhooks:
+
+- Callback URL: CLI-ээс гарсан Worker HTTPS хаягийн араас `/webhook`.
+- Verify token: Worker Secret-д тохируулсан ижил утга.
+
+Verify and save хийсний дараа Chimeg Fashion Page-ийг холбоод `messages` event-д subscribe хийнэ. Туршигч/админ account-аар “utas hed wee”, “Цэс”, дараа нь цэсний дугаараа илгээн шалга. Энэ шалгалт болон Meta-ийн бодит reply ирсэн тохиолдолд л холболт ажилласан гэж үзнэ. Нийт хэрэглэгчдэд Meta-ийн шаардсан permissions/review/Live тохиргоог гүйцээнэ.
+
+## Өгөгдөл нэмэх, шинэчлэх
+
+1. `data/store.json`: нэр, танилцуулга, утас, хаяг, цаг, баталгаажсан бүтээгдэхүүн/үнэ.
+2. `data/shop.js`, `data/tailoring.js`, `data/styles.js`: худалдаа, оёдол, загварын асуулт/тайлбар.
+3. `data/language-variants.js`: кирилл/латин болон ярианы хувилбар.
+4. `data/knowledge.js`: ерөнхий сэдэв.
+
+Шинэчлээд `npm test`, `npm run build:worker`, `npm run test:worker-runtime`, дараа нь `npm run deploy:worker` ажиллуул. Адил Worker нэртэй deploy нь тохиргооноос хамаарч одоогийн хаягаар шинэ код гаргана. Зассан файл өөрөө нийтлэгддэггүй. Durable Object-ийн migration tag болон binding нэрийг өгөгдөл хадгалах зорилгогүйгээр бүү соль.
+
+## Хадгалалт, хязгаарлалт
+
+- Page/sender бүр SQLite-backed Durable Object-той. Мессежийг хадгалж alarm товлосны дараа webhook 200 буцаана.
+- Нэг session-д 100 хүртэл хүлээгдэж буй ажил; мессежийн ID-г 24 цаг шүүнэ. Session history 30 минут идэвхгүй үед цэвэрлэгдэнэ.
+- Амжилтгүй илгээлтийг нийт 4 удаа оролдоно. Бүрмөсөн амжилтгүй ажилд generic error log гаргана; token/message text-ийг логт бичихгүй. Үйл ажиллагааны monitoring шаардлагатай.
+- Chunk илгээсэн даруй явцыг хадгална. Гэхдээ Meta хүлээн авсны дараа сүлжээ тасрах зэрэг тодорхойгүй үр дүнд дахин илгээсэн reply давхцах эрсдэл бий; exactly-once delivery баталгаагүй.
+- Вэб чат IP бүрд 20 хүсэлт/60 секунд гэсэн Cloudflare rate-limit binding ашиглана. Энэ нь дэлхийн бүх байршлын хатуу нийлбэр quota биш.
+- Хэрэглэгчийн мессеж/чатын түүх Cloudflare хадгалалт, Meta-гаар дамжина. Privacy policy, data deletion болон Meta-ийн шаардлага, хадгалалтын бодлогыг нийтэд ашиглахаас өмнө тохируул.
+- Дэлгүүрийн үнэ/үлдэгдэл, захиалга/төлбөрийн бодит системтэй холбогдоогүй. Үйлчилгээ, бэлэн байдал, хугацааг баталгаагүйгээр амлахгүй.

@@ -1,0 +1,24 @@
+{
+  "name": "Chimeg Fashion",
+  "pageUrl": "https://www.facebook.com/profile.php?id=100085347003318",
+  "description": "Захиалгат үндэсний хувцас | Монгол дээл\nЧанартай оёдол • Нарийн хийц • Таны хүсэлд нийцсэн загвар\n2015 оноос — Таны итгэлт сонголт",
+  "phone": "9912 9016",
+  "address": "Kharkhorum Plaza, Зүүн 4 зам, 13370",
+  "hours": null,
+  "sizeGuide": null,
+  "productionLeadTime": null,
+  "deliveryPolicy": null,
+  "paymentPolicy": null,
+  "returnPolicy": null,
+  "products": [],
+  "provenance": {
+    "descriptionSource": "Хэрэглэгчийн өгсөн Chimeg Fashion танилцуулга, 2026-11-29",
+    "pageContentVerified": false,
+    "pageCheckedAt": null,
+    "researchStatus": "Facebook HTTP CONNECT 403: environment network policy denies destination. No Page posts or About information retrieved.",
+    "contactSource": "Хэрэглэгчийн өгсөн Mobile 9912 9016 болон Kharkhorum Plaza хаяг, 2026-11-29",
+    "establishedYearSource": "Хэрэглэгчийн өгсөн “2015 оноос” танилцуулга, 2026-11-29"
+  },
+  "phoneType": "Mobile",
+  "establishedYear": 2015
+}

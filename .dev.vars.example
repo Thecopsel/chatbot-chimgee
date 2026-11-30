@@ -1,0 +1,4 @@
+# Copy to .dev.vars locally. Never commit real values.
+META_VERIFY_TOKEN=
+META_APP_SECRET=
+META_PAGE_ACCESS_TOKEN=

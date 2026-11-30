@@ -45,9 +45,9 @@ const categoryChoices = () => [...shopCategories.map(({ title }) => title), 'Е�
 const generalCategories = categories.filter(category => !shopCategories.some(shop => shop.id === category.id));
 function make(reply, suggestions = [], kind = 'answer', extra = {}) {
   const choices = [...new Set(suggestions)].slice(0, 16);
-  return { mode: 'local', kind, reply: reply + (choices.length ? `\n\nСонгох сэдэв (нэр эсвэл дугаараар):\n${choices.map((title, i) => `${i + 1}. ${title}`).join('\n')}` : ''), suggestions: choices, ...extra };
+  return { mode: 'local', kind, reply: reply + (choices.length ? `\n\nТанд хэрэгтэй сэдвээ нэр эсвэл дугаараар сонгоорой:\n${choices.map((title, i) => `${i + 1}. ${title}`).join('\n')}` : ''), suggestions: choices, ...extra };
 }
-function menu(prefix = `Сайн байна уу! ${publicStore().name || 'Манай Page'}-д тавтай морил.\n${publicStore().description}\nЗагвар, утас, хаяг, размер, захиалга, оёдлын салон, арчилгааны сэдвээс сонгоорой.`) {
+function menu(prefix = `Сайн байна уу! 🌿 ${publicStore().name || 'Манай Page'}-д тавтай морил.\n${publicStore().description}\nЗагвар, утас, хаяг, размер, захиалга, оёдлын салон, арчилгааны сэдвээс сонгоорой.`) {
   return make(prefix, categoryChoices(), 'menu');
 }
 function generalMenu() {
@@ -142,7 +142,7 @@ export function answer(message, history = []) {
     const choices = [...lastAssistant(history).matchAll(/^\d+\. (.+)$/gm)].map(match => match[1]);
     const selected = choices[Number(query) - 1];
     if (selected) return answer(selected);
-    return make('Энэ дугаарт сонголт алга. “Цэс” гэж бичээд сэдвээ сонгоорой.', ['Цэс'], 'clarification');
+    return make('Энэ дугаар өмнөх сонголтод алга байна. Та “Цэс” гэж бичээд сэдвээ дахин сонгоорой.', ['Цэс'], 'clarification');
   }
   if (greetingCommands.has(query)) return menu();
   if (['bayarlalaa', 'bayrlalaa', 'thanks', 'thank you', 'mash ih bayarlalaa'].includes(query)) return make('Танд тусалсандаа баяртай байна. Өөр сэдэв сонирхвол асуугаарай.', ['Цэс']);
@@ -191,7 +191,7 @@ export function answer(message, history = []) {
   if (categoryMatch.score > 0) return categoryMenu(categoryMatch.item);
   const words = tokens(message).filter(word => word.length >= 5);
   const nearby = labels.filter(({ labels }) => labels.some(label => tokens(label).some(key => key.length >= 5 && words.some(word => editDistanceOne(word, key))))).slice(0, 5).map(({ topic }) => topic.title);
-  return make('Энэ асуултад тохирох баталгаатай бэлэн хариулт олдсонгүй. Асуултаа нэг сэдвээр, арай тодорхой бичих эсвэл доорх сэдвээс сонгоорой. Би мэдэхгүй мэдээллийг зохиож хариулахгүй.', nearby.length ? nearby : categoryChoices(), 'fallback');
+  return make('Таны асуултад яг тохирох бэлэн мэдээлэл одоогоор олдсонгүй. Та сонирхсон загвар, үйлчилгээ эсвэл асуудлаа жаахан тодруулж бичнэ үү. Эсвэл доорх сэдвээс сонгоход тань тусалъя. Баталгаагүй мэдээлэл таамаглан хэлэхгүй.', nearby.length ? nearby : categoryChoices(), 'fallback');
 }
 
 export function catalog() {

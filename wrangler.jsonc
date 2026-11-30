@@ -5,6 +5,7 @@
   "compatibility_date": "2026-11-30",
   "workers_dev": true,
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 } },
   "vars": { "META_GRAPH_VERSION": "v23.0" },
   "durable_objects": { "bindings": [{ "name": "MESSAGE_SESSIONS", "class_name": "MessengerSession" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MessengerSession"] }],

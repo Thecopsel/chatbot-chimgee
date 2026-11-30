@@ -17,8 +17,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     return Response.json({ message_id: 'mocked-delivery' });
   }
 }));
-async function waitForCount(count) {
-  for (let i = 0; i < 450; i++) {
+async function waitForCount(count, iterations = 450) {
+  for (let i = 0; i < iterations; i++) {
     if (sent.length >= count) return;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -59,9 +59,13 @@ try {
   await incoming('choice', '1');
   await waitForCount(2);
   assert.match(sent[1].message.text, /^Дэлгүүрийн мэдээлэл/);
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  await incoming('after-cleanup-scheduled', 'утас');
+  await waitForCount(3, 50);
+  assert.match(sent[2].message.text, /9912 9016/);
   await incoming('menu', 'Цэс');
   await new Promise(resolve => setTimeout(resolve, 600));
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 3);
   for (let i = 1; i < 20; i++) {
     const response = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
     assert.equal(response.status, 200);

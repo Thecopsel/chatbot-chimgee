@@ -109,3 +109,25 @@ GitHub-ийн main шинэчлэгдээд Cloudflare build амжилттай 
 Эдгээр хуудсыг нэвтрэлтгүйгээр авах боломжтой. App settings → Basic хэсэгт өөрийн 1024×1024 App icon, бодит үйл ажиллагаанд тохирох Category-ийг мөн бөглөнө. Бодлого нийтэлсэн нь Meta-ийн business verification, App Review эсвэл account restriction-ийг автоматаар шийдэхгүй.
 
 2026-11-30-нд хэрэглэгчийн өгсөн Cloudflare build log нь дээрх workers.dev хаягт deploy амжилттай болсон гэж мэдээлсэн. Эндээс уг хаягийг шалгах оролдлогыг орчны network policy хаасан тул шинэ build болон хуудсууд нийтэд нээгдсэнийг браузерт дахин шалгана.
+
+## Messenger хариу өгөхгүй үед оношлох
+
+Одоогийн `/health` нь `release: messenger-diagnostics-v1` болон `checks` нэртэй нууц утгагүй boolean талбаруудтай. Энэ release харагдахгүй бол GitHub-ийн шинэ commit-ийг Cloudflare хараахан deploy хийгээгүй байж болно.
+
+- `verifyToken`, `appSecret`, `pageAccessToken`: Workers Secrets байгаа эсэх.
+- `messageSessions`: Durable Object binding.
+- `rateLimiter`, `assets`: вэб чатны binding-ууд.
+
+`true` нь зөвхөн байгааг илтгэнэ, токен хүчинтэй эсвэл Page subscribe болсон гэдгийг батлахгүй.
+
+Cloudflare → Observability → Logs-ийг нээгээд App-ийн админ хаягаар Page рүү нэг шинэ мессеж илгээнэ. Шинэ хувилбар зөвхөн аюулгүй, бүтэцтэй үйл явдлыг бүртгэнэ; хэрэглэгчийн асуулт, Page/sender ID, token, App Secret, provider-ийн raw body-г логт оруулахгүй. Invocation logs-ийг унтрааж, query string redaction идэвхжүүлсэн.
+
+- `webhook_received` огт байхгүй: зөв Meta App/Page, callback баталгаажсан эсэх, `messages` subscription, App-ийн тестийн эрх, Meta delivery/routing-ийг шалга. Manychat салсан гэдгийг урьдчилан таамаглахгүй.
+- `webhook_signature_rejected`: зөв App-ийн App Secret тавьсан эсэхийг шалга. Гарын үсгийн шалгалтыг унтраахгүй.
+- `messenger_not_configured`: health checks-ийн дутуу secret/binding-ийг бөглө.
+- `standby_events_received`: өөр app яриаг удирдаж байж болно. Page-ийн Conversation routing/Business Integrations дахь Manychat болон шинэ App-ийн эрхийг шалга; standby мессежид дур мэдэн takeover хийж хариулахгүй.
+- `enqueue_failed`: Durable Object эсвэл queue-ийн runtime алдаа.
+- `reply_attempt_failed`: `httpStatus`, `metaCode`, `metaSubcode`-ийг шалга. Жишээ нь Meta code 190 нь токены асуудал; 10/200 нь permission/App access-тэй холбоотой байж болно. Зөвхөн кодыг хараад бүх шалтгааныг нэг утгаар тайлбарлахгүй.
+- `reply_sent`: Graph API мессеж илгээх хүсэлтийг амжилттай хүлээн авсан. Хэрэглэгч яг харсны баталгаа биш.
+
+Идэвхгүй session-ийн 30 минутын cleanup alarm нь шинэ мессежийг саатуулах алдааг зассан. Одоо хоосон дараалалд шинэ ажил ирвэл 25ms дараах боловсруулалт товлож, харин хүлээгдэж буй retry-ийн backoff-ийг хэвээр үлдээнэ. Идэвхгүй үеийн дараах мессеж болон SQLite storage/runtime alarm-ийг regression шалгалтаар баталсан.

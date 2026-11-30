@@ -12,6 +12,21 @@ const headers = {
 };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } });
 const ready = env => Boolean(env.META_VERIFY_TOKEN && env.META_APP_SECRET && env.META_PAGE_ACCESS_TOKEN);
+function configurationChecks(env) {
+  return { verifyToken: Boolean(env.META_VERIFY_TOKEN), appSecret: Boolean(env.META_APP_SECRET), pageAccessToken: Boolean(env.META_PAGE_ACCESS_TOKEN), messageSessions: Boolean(env.MESSAGE_SESSIONS), rateLimiter: Boolean(env.CHAT_RATE_LIMITER), assets: Boolean(env.ASSETS) };
+}
+function report(stage, fields = {}, level = 'info') {
+  console[level](JSON.stringify({ component: 'messenger', stage, ...fields }));
+}
+class MetaSendError extends Error {
+  constructor(status, code, subcode) {
+    super(`Messenger HTTP ${status}`);
+    this.httpStatus = status;
+    this.code = code;
+    this.subcode = subcode;
+  }
+}
+
 
 export async function verifySignature(raw, signature, secret) {
   if (!secret || !/^sha256=[a-f0-9]{64}$/.test(signature || '')) return false;
@@ -56,11 +71,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS) });
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'messenger-diagnostics-v1', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
       if (request.method === 'GET' && url.pathname === '/api/store') return json(200, publicStore());
       if (request.method === 'GET' && url.pathname === '/api/topics') return json(200, catalog());
       if (request.method === 'GET' && url.pathname === '/webhook') {
         if (env.META_VERIFY_TOKEN && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === env.META_VERIFY_TOKEN && url.searchParams.has('hub.challenge')) {
+          report('webhook_verified');
           return new Response(url.searchParams.get('hub.challenge'), { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' } });
         }
         return json(403, { error: 'Webhook баталгаажуулалт амжилтгүй.' });
@@ -74,23 +90,37 @@ export default {
       }
       if (request.method !== 'POST' || !['/api/chat', '/webhook'].includes(url.pathname)) return json(404, { error: 'Олдсонгүй.' });
       const raw = await readBody(request);
-      if (url.pathname === '/webhook' && !await verifySignature(raw, request.headers.get('x-hub-signature-256'), env.META_APP_SECRET)) return json(403, { error: 'Invalid signature' });
+      if (url.pathname === '/webhook' && !await verifySignature(raw, request.headers.get('x-hub-signature-256'), env.META_APP_SECRET)) {
+        report('webhook_signature_rejected', { appSecretConfigured: Boolean(env.META_APP_SECRET) }, 'warn');
+        return json(403, { error: 'Invalid signature' });
+      }
       let body;
       try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return json(400, { error: 'JSON хүсэлт шаардлагатай.' }); }
       if (url.pathname === '/webhook') {
-        if (!ready(env) || !env.MESSAGE_SESSIONS) return json(503, { error: 'Messenger is not configured' });
+        if (!ready(env) || !env.MESSAGE_SESSIONS) {
+          report('messenger_not_configured', { checks: configurationChecks(env) }, 'warn');
+          return json(503, { error: 'Messenger is not configured' });
+        }
         if (body?.object !== 'page') return json(404, { error: 'Not a page event' });
         if (!Array.isArray(body.entry) || body.entry.length > 100) return json(400, { error: 'Invalid entries' });
+        let acceptedEvents = 0, ignoredEvents = 0;
+        const standbyEvents = body.entry.reduce((count, entry) => count + (Array.isArray(entry?.standby) ? entry.standby.length : 0), 0);
+        if (standbyEvents) report('standby_events_received', { count: standbyEvents }, 'warn');
         // Only acknowledge after every event is stored durably. Meta may retry on failure.
         for (const entry of body.entry) {
           for (const event of Array.isArray(entry?.messaging) ? entry.messaging : []) {
-            if (!validEvent(event)) continue;
+            if (!validEvent(event)) { ignoredEvents++; continue; }
             const id = env.MESSAGE_SESSIONS.idFromName(`${entry.id || 'page'}:${event.sender.id}`);
             const response = await env.MESSAGE_SESSIONS.get(id).fetch('https://session/enqueue', { method: 'POST', body: JSON.stringify(event) });
-            if (!response.ok) return json(503, { error: 'Message queue unavailable; retry later' });
+            if (!response.ok) {
+              report('enqueue_failed', { httpStatus: response.status }, 'warn');
+              return json(503, { error: 'Message queue unavailable; retry later' });
+            }
+            acceptedEvents++;
           }
         }
-        return json(200, { received: true });
+        report('webhook_received', { acceptedEvents, ignoredEvents, standbyEvents });
+        return json(200, { received: true, acceptedEvents, ignoredEvents, standbyEvents });
       }
       if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Chat rate limiter is not configured' });
       const { success } = await env.CHAT_RATE_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'local-development' });
@@ -118,23 +148,25 @@ export class MessengerSession {
     const now = Date.now();
     const result = await this.storage.transaction(async txn => {
       const record = await txn.get(`message:${event.message.mid}`);
-      if (record && (record.status === 'queued' || record.expires > now)) return 'duplicate';
+      if (record && (record.status === 'queued' || record.expires > now)) return { status: 'duplicate' };
       const jobs = await txn.list({ prefix: 'job:', limit: 100 });
-      if (jobs.size >= 100) return 'busy';
+      if (jobs.size >= 100) return { status: 'busy' };
       const sequence = (await txn.get('sequence') || 0) + 1;
       await txn.put('sequence', sequence);
       const key = `job:${String(sequence).padStart(16, '0')}`;
       await txn.put(key, { event, attempts: 0, sentChunks: 0 });
       await txn.put(`message:${event.message.mid}`, { status: 'queued', key });
-      return 'queued';
+      return { status: 'queued', wasEmpty: jobs.size === 0 };
     });
-    if (result === 'busy') return json(429, { error: 'Queue full' });
+    if (result.status === 'busy') return json(429, { error: 'Queue full' });
     const alarm = await this.storage.getAlarm();
-    // Bring forward a cleanup alarm, but retain retry backoff for existing queued work.
-    if (result === 'queued' && (alarm === null || alarm > now + HISTORY_TTL - 1000)) await this.storage.setAlarm(now + 250);
-    if (result === 'duplicate' && alarm === null) await this.storage.setAlarm(now + 250);
-    return json(200, { status: result });
+    // A new first job must wake an idle cleanup alarm even if it is minutes away.
+    // Existing queued work keeps its retry backoff instead of being accelerated.
+    if (result.status === 'queued' && (result.wasEmpty || alarm === null)) await this.storage.setAlarm(now + 25);
+    if (result.status === 'duplicate' && alarm === null) await this.storage.setAlarm(now + 25);
+    return json(200, { status: result.status });
   }
+
   async send(id, text, suggestions) {
     const version = this.env.META_GRAPH_VERSION || 'v23.0';
     if (!/^v\d+\.\d+$/.test(version)) throw new Error('Invalid Graph version');
@@ -143,7 +175,11 @@ export class MessengerSession {
       signal: AbortSignal.timeout(8000),
       body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: { text, ...(suggestions.length ? { quick_replies: suggestions.slice(0, 13).map(title => ({ content_type: 'text', title: Array.from(title).slice(0, 20).join(''), payload: title })) } : {}) } })
     });
-    if (!response.ok) throw new Error(`Messenger HTTP ${response.status}`);
+    if (!response.ok) {
+      let detail;
+      try { detail = (await response.json()).error; } catch { /* Never log provider body. */ }
+      throw new MetaSendError(response.status, Number.isInteger(detail?.code) ? detail.code : undefined, Number.isInteger(detail?.error_subcode) ? detail.error_subcode : undefined);
+    }
   }
   async alarm() {
     const now = Date.now();
@@ -183,9 +219,12 @@ export class MessengerSession {
         await txn.put(`message:${job.event.message.mid}`, { status: 'done', expires: now + DEDUP_TTL });
         await txn.delete(key);
       });
-      await this.storage.setAlarm(now + 250);
-    } catch {
+      report('reply_sent', { chunks: chunks.length });
+      await this.storage.setAlarm(now + 25);
+    } catch (error) {
       job.attempts++;
+      const details = error instanceof MetaSendError ? { httpStatus: error.httpStatus, metaCode: error.code, metaSubcode: error.subcode } : { category: 'network_or_runtime' };
+      report('reply_attempt_failed', { attempt: job.attempts, ...details }, 'warn');
       if (job.attempts < 4) {
         await this.storage.put(key, job);
         await this.storage.setAlarm(now + 30000 * 2 ** (job.attempts - 1));
@@ -194,8 +233,8 @@ export class MessengerSession {
           await txn.put(`message:${job.event.message.mid}`, { status: 'failed', expires: now + DEDUP_TTL });
           await txn.delete(key);
         });
-        console.error('Messenger job failed after four attempts; check Meta permissions and token.');
-        await this.storage.setAlarm(now + 250);
+        report('reply_failed_permanently', { attempts: job.attempts }, 'error');
+        await this.storage.setAlarm(now + 25);
       }
     }
   }

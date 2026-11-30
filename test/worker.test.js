@@ -119,3 +119,71 @@ test('Worker routes public policy pages and their clean URLs to assets', async (
   }
   assert.equal(paths.length, 4);
 });
+
+test('new messages wake an idle cleanup alarm immediately instead of waiting up to 30 minutes', async t => {
+  let now = 1800000000000;
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  const sent = [];
+  const session = new MessengerSession({ storage: db }, config, async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('ok'); });
+  await session.fetch(request('/enqueue', event('before-idle', 'Цэс')));
+  db.clearAlarm(); await session.alarm();
+  now += 300;
+  db.clearAlarm(); await session.alarm();
+  const cleanup = await db.getAlarm();
+  assert.ok(cleanup > now + 29 * 60000);
+  now += 2 * 60000;
+  await session.fetch(request('/enqueue', event('after-idle', 'утас')));
+  assert.ok(await db.getAlarm() < now + 1000, 'new first job must replace the future cleanup alarm');
+  db.clearAlarm(); await session.alarm();
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].message.text, /9912 9016/);
+});
+test('new jobs do not bypass retry backoff for existing queued work', async t => {
+  const now = 1800000000000;
+  t.mock.method(Date, 'now', () => now);
+  const db = storage();
+  const session = new MessengerSession({ storage: db }, config, async () => new Response('', { status: 503 }));
+  await session.fetch(request('/enqueue', event('retry-first', 'утас')));
+  db.clearAlarm(); await session.alarm();
+  const retryAt = await db.getAlarm();
+  assert.equal(retryAt, now + 30000);
+  await session.fetch(request('/enqueue', event('retry-second', 'хаяг')));
+  assert.equal(await db.getAlarm(), retryAt);
+});
+test('health reports missing configuration names without exposing secret values', async () => {
+  const env = { ...config, MESSAGE_SESSIONS: {}, CHAT_RATE_LIMITER: limiter, ASSETS: {} };
+  const response = await worker.fetch(request('/health'), env);
+  const raw = await response.text();
+  const data = JSON.parse(raw);
+  assert.equal(data.release, 'messenger-diagnostics-v1');
+  assert.equal(data.checks.appSecret, true);
+  assert.equal(data.checks.pageAccessToken, true);
+  assert.equal(data.messengerConfigured, true);
+  for (const value of Object.values(config)) assert.ok(!raw.includes(value));
+  delete env.META_APP_SECRET;
+  const missing = await (await worker.fetch(request('/health'), env)).json();
+  assert.equal(missing.checks.appSecret, false);
+  assert.equal(missing.messengerConfigured, false);
+});
+test('Meta failure logging keeps numeric error codes and excludes provider body and credentials', async t => {
+  const logs = [];
+  t.mock.method(console, 'warn', line => logs.push(line));
+  const db = storage();
+  const session = new MessengerSession({ storage: db }, config, async () => Response.json({ error: { code: 190, error_subcode: 463, message: 'provider-secret-should-not-leak' } }, { status: 400 }));
+  await session.fetch(request('/enqueue', event('bad-token', 'утас')));
+  db.clearAlarm(); await session.alarm();
+  assert.ok(logs.some(line => JSON.parse(line).metaCode === 190));
+  const text = logs.join(' ');
+  for (const value of [...Object.values(config), 'provider-secret-should-not-leak', 'утас']) assert.ok(!text.includes(value));
+});
+test('standby events are reported but not answered while another app controls the conversation', async t => {
+  const logs = [];
+  t.mock.method(console, 'warn', line => logs.push(line));
+  const payload = { object: 'page', entry: [{ id: 'page-1', standby: [event('standby', 'hello')] }] };
+  const response = await worker.fetch(signed(payload), { ...config, MESSAGE_SESSIONS: {} });
+  const data = await response.json();
+  assert.equal(data.acceptedEvents, 0);
+  assert.equal(data.standbyEvents, 1);
+  assert.ok(logs.some(line => JSON.parse(line).stage === 'standby_events_received'));
+});

@@ -76,12 +76,13 @@ export function shopAnswer(topic) {
   if (topic.id === 'shop-1') text = `${store.name ? store.name + '\n' : ''}${store.description}\nСонирхсон загвар, үнэ, размер болон захиалгын нөхцөлийг цэснээс сонгоорой.`;
   const value = store[fields[topic.id]];
   if (typeof value === 'string' && value.trim()) text = value;
-  if (topic.id === 'shop-2' && store.phone) text = `Холбоо барих утас: ${store.phone}${store.phoneType ? ' (' + store.phoneType + ')' : ''}`;
-  if (topic.id === 'shop-3' && store.address) text = `Хаяг: ${store.address}\nОчихын өмнө давхар, лангууны байршил болон ажиллах цагийг ${store.phone || 'Page-ийн ажилтнаас'} лавлаарай.`;
+  if (topic.id === 'shop-2' && store.phone) text = `📞 Холбоо барих утас: ${store.phone}${store.phoneType ? ' (' + store.phoneType + ')' : ''}\nЗагвар, хэмжээсийн талаар энэ дугаараар лавлаарай.`;
+  if (topic.id === 'shop-3' && store.address) text = `📍 Хаяг: ${store.address}\nОчихын өмнө давхар, лангууны байршил болон ажиллах цагийг ${store.phone ? store.phone + ' дугаараар' : 'Page-ийн ажилтнаас'} лавлаарай.`;
   if (topic.id === 'shop-7' && store.products.length) {
     text = store.products.map(product => `${product.name}: ${typeof product.price === 'number' ? new Intl.NumberFormat('mn-MN').format(product.price) + ' ' + (product.currency || '₮') : 'үнийг ажилтнаас лавлана'}${product.code ? ' • Код: ' + product.code : ''}`).join('\n') + '\nҮнэ, үлдэгдлийг захиалахын өмнө ажилтнаар баталгаажуулаарай.';
   }
   if (topic.id === 'shop-8' && store.products.length) text = store.products.map(product => `${product.name}: ${product.stockStatus || 'үлдэгдлийг ажилтнаас лавлана'}`).join('\n');
+  text = text.replace(/([.!?]) ([А-ЯӨҮ])/gu, '$1\n\n$2');
   return `${text}\n\nPage: ${store.pageUrl}`;
 }
 export function publicStore() {

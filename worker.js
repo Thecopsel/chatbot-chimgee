@@ -69,7 +69,7 @@ async function customerAnswer(message, history, env, messenger = false) {
     const {serviceAction, requestHandover, ...safe}=base;
     return {...safe,reply:'Хүсэлтийг бүртгүүлэх бол манай Page-ийн Messenger-ээр бичээрэй, эсвэл 9912 9016-д холбогдоорой. Одоогоор хүсэлт илгээгдээгүй.'};
   }
-  if (['order_link','shopping_dialog'].includes(base.kind)) return base;
+  if (['order_link','shopping_dialog','catalog_link','image_help'].includes(base.kind)) return base;
   if (base.kind==='request_flow' || base.kind==='shopping' && base.topicId==='sizes-1') return base;
   const site = await answerWithWebsite(message, history, base, env);
   if (site.kind === 'website') return freshReply(site, history);
@@ -89,13 +89,13 @@ export default {
     try {
       const orderApi = await handleOrderApi(request, env);
       if (orderApi) return orderApi;
-      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-checkout-v6', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-photo-followups-v7', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
       if (request.method === 'GET' && url.pathname === '/connection-check') {
         if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Diagnostic rate limiter is not configured' });
         const budget = await env.CHAT_RATE_LIMITER.limit({ key: 'read-only-meta-connection-check' });
         if (!budget.success) return json(429, { error: 'Түр хүлээгээд дахин шалгана уу.' });
         const meta = await checkMetaConnection(env, publicStore().pageId);
-        return json(200, { release: 'shop-checkout-v6', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+        return json(200, { release: 'shop-photo-followups-v7', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
       }
       if (request.method === 'GET' && url.pathname === '/website-status') {
         const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
@@ -278,7 +278,7 @@ export class MessengerSession {
       const message = (typeof job.event.message.quick_reply?.payload === 'string' ? job.event.message.quick_reply.payload : job.event.message.text || '').trim();
       const history = context?.history || [];
       // Save the response before delivery so retries retain exactly the same menu/context.
-      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 6)) {
+      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 7)) {
         job.message = message;
         job.result = !message && job.event.message.attachments
           ? { reply: 'Одоогоор зураг, дуу, файлыг уншиж тайлбарлах боломжгүй байна. Та асуултаа текстээр бичиж эсвэл “Цэс” гэж илгээгээрэй.', suggestions: ['Цэс'] }
@@ -300,7 +300,7 @@ export class MessengerSession {
           delete job.result.serviceAction;
         }
         job.result = openingTurn(job.result, history);
-        job.result.responseVersion = 6;
+        job.result.responseVersion = 7;
         await this.storage.put(key, job);
       }
       const chars = Array.from(job.result.reply);

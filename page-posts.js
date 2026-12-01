@@ -22,7 +22,7 @@ export function postResult(message, history, posts, status = {}) {
   const date = /^\d{4}-\d{2}-\d{2}/.exec(post.created_time || '')?.[0];
   const excerpt = detailed ? sourceExcerpt(post.message, 3000) : sourceExcerpt(post.message);
   const detailOffered = !detailed && excerpt !== post.message.trim();
-  return { mode: 'local', responseVersion: 5, kind: 'page_post', topicId: `post:${post.id}`, suggestions: [], ...(detailOffered ? {detailOffered:true} : {}), reply: `${date ? date + '-ний пост:\n\n' : ''}${excerpt}\n\nҮнэ, үлдэгдлийг ${status.phone || '9912 9016'}-д лавлаарай.${detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''}` };
+  return { mode: 'local', responseVersion: 7, kind: 'page_post', topicId: `post:${post.id}`, suggestions: [], ...(detailOffered ? {detailOffered:true} : {}), reply: `${date ? date + '-ний пост:\n\n' : ''}${excerpt}\n\nҮнэ, үлдэгдлийг ${status.phone || '9912 9016'}-д лавлаарай.${detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''}` };
 
 }
 export function wantsPosts(message, result, history = []) {

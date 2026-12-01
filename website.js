@@ -105,7 +105,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
   }
   const excerpt=sourceExcerpt(excerptText,detailed?3000:220);
   const detailOffered=!detailed && doc.text.length>excerpt.length;
-  return {mode:'local',responseVersion:5,kind:'website',topicId:`website:${doc.url}`,suggestions:[],...(detailOffered?{detailOffered:true}:{}),reply:`${provisional ? 'Сайтын баталгаажаагүй жишиг мэдээлэл:' : 'Сайтын мэдээлэл:'}\n${excerpt}\n\n${doc.url}${detailOffered?'\nДэлгэрэнгүй тайлбарлах уу?':''}`};
+  return {mode:'local',responseVersion: 7,kind:'website',topicId:`website:${doc.url}`,suggestions:[],...(detailOffered?{detailOffered:true}:{}),reply:`${provisional ? 'Сайтын баталгаажаагүй жишиг мэдээлэл:' : 'Сайтын мэдээлэл:'}\n${excerpt}\n\n${doc.url}${detailOffered?'\nДэлгэрэнгүй тайлбарлах уу?':''}`};
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}

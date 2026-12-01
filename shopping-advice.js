@@ -26,9 +26,9 @@ export const shoppingAdvice = [
 export function adviceAnswer(message,history=[]){
  const last=history.findLast(x=>x.role==='assistant');
  const previous=last?.topicId?.startsWith('advice:')?shoppingAdvice.find(x=>'advice:'+x.id===last.topicId):null;
- if(previous && detailAccepted(message,history))return {mode:'local',responseVersion:6,kind:'advice',topicId:last.topicId,reply:previous.long,suggestions:[]};
+ if(previous && detailAccepted(message,history))return {mode:'local',responseVersion: 7,kind:'advice',topicId:last.topicId,reply:previous.long,suggestions:[]};
  const query=normalize(message);
  const match=shoppingAdvice.find(x=>x.aliases.some(alias=>query.includes(normalize(alias))));
  if(!match)return null;
- return {mode:'local',responseVersion:6,kind:'advice',topicId:'advice:'+match.id,reply:match.short+'\n\nДэлгэрэнгүй тайлбарлах уу?',suggestions:[],detailOffered:true};
+ return {mode:'local',responseVersion: 7,kind:'advice',topicId:'advice:'+match.id,reply:match.short+'\n\nДэлгэрэнгүй тайлбарлах уу?',suggestions:[],detailOffered:true};
 }

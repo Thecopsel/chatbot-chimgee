@@ -18,7 +18,7 @@ test('all 80 active shop replies have complete customer copy, no Facebook footer
     const result = answer(topic.title);
     assert.equal(result.topicId, topic.id, topic.title);
     assert.ok(result.reply.length > 20 && result.reply.length < 360, topic.title);
-    assert.equal(result.responseVersion, 6);
+    assert.equal(result.responseVersion, 7);
     assert.deepEqual(result.suggestions, [], topic.title);
     assert.doesNotMatch(result.reply, /facebook\.com|Page:|^\s*\d+[.)]\s|нэр эсвэл дугаараар/gim, topic.title);
   }

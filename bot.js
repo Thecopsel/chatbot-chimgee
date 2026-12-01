@@ -1,6 +1,6 @@
 import { adviceAnswer } from './shopping-advice.js';
 import { requestFlow } from './service-flow.js';
-import { shoppingIntent, shoppingDialog } from './shopping.js';
+import { shoppingIntent, shoppingDialog, catalogRequest } from './shopping.js';
 import { detailAccepted, freshReply } from './conversation.js';
 import { categories as libraryCategories, topics as libraryTopics } from './data/knowledge.js';
 import { shopAnswer, shopCategories, publicStore } from './data/shop.js';
@@ -57,7 +57,7 @@ const categoryChoices = () => [...shopCategories.map(({ title }) => title), ...(
 const generalCategories = categories.filter(category => !shopCategories.some(shop => shop.id === category.id));
 function make(reply, suggestions = [], kind = 'answer', extra = {}) {
   const choices = [...new Set(suggestions)].slice(0, 16);
-  return { mode: 'local', responseVersion: 6, kind, reply: reply.trim(), suggestions: choices, ...extra };
+  return { mode: 'local', responseVersion: 7, kind, reply: reply.trim(), suggestions: choices, ...extra };
 }
 function menu(prefix = 'Chimeg Fashion-ийн туслах байна. Дээл сонголт, размер, захиалга эсвэл хүргэлтийн талаар юуг мэдэхийг хүсэж байна вэ?') {
   return make(prefix, categoryChoices(), 'menu');
@@ -263,6 +263,8 @@ function contactAnswer(message, history) {
 }
 function rawAnswer(message, history = []) {
   if (hiddenNames.has(normalize(message))) return baseAnswer(message, history);
+  const photos = catalogRequest(message, history);
+  if (photos) return photos;
   const request = requestFlow(message, history);
   if (request) return request;
   const dialog = (!topicByTitle.has(normalize(message)) || lastAssistantMessage(history)?.flow?.kind==='recommend') && shoppingDialog(message, history);

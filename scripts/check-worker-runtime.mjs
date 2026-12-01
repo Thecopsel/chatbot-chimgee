@@ -112,6 +112,11 @@ try {
   const chat = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'utas hed wee' }) });
   assert.equal(chat.status, 200);
   assert.match((await chat.json()).reply, /9912 9016/);
+  const oldRecommendation={role:'assistant',content:'Танд нимгэн, хөдөлгөөнд эвтэй, даруухан дан дээл санал болгоё. 500,000₮-ийн төсөвт багтах загварын үнийг тусад нь шалгана. Өндөр, цээж, бэлхүүсийн хэмжээсээ хэлбэл суултын талаар зөвлөе.',topicId:'clothes-2',detailOffered:true,flow:{kind:'recommend',step:'result',data:{gender:'эмэгтэй',occasion:'өдөр тутам',budget:'500000'}}};
+  const photo=await(await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'zurag uzii gewel yaah bilee',history:[oldRecommendation]})})).json();
+  assert.equal(photo.kind,'catalog_link');assert.match(photo.reply,/view=shop/);assert.doesNotMatch(photo.reply,/нимгэн, хөдөлгөөнд эвтэй|500,000|Тодруулж хэлбэл/);
+  const repeatedPhoto=await(await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'зураг үзье',history:[oldRecommendation,{role:'assistant',content:photo.reply,topicId:photo.topicId,flow:photo.flow}]})})).json();
+  assert.notEqual(repeatedPhoto.reply,photo.reply);assert.doesNotMatch(repeatedPhoto.reply,/500,000|Тодруулж хэлбэл/);
   await incoming('menu', 'Цэс');
   await waitForCount(1);
   assert.match(sent[0].message.text, /Chimeg Fashion/);
@@ -126,7 +131,11 @@ try {
   await incoming('menu', 'Цэс');
   await new Promise(resolve => setTimeout(resolve, 600));
   assert.equal(sent.length, 3);
-  for (let i = 3; i < 20; i++) {
+  await incoming('photos', 'zurag uzii');
+  await waitForCount(4);
+  assert.match(sent[3].message.text,/view=shop/);
+  assert.deepEqual(Object.keys(sent[3].message),['text']);
+  for (let i = 5; i < 20; i++) {
     const response = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
     assert.equal(response.status, 200);
   }

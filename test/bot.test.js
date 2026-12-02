@@ -18,7 +18,7 @@ test('all 80 active shop replies have complete customer copy, no Facebook footer
     const result = answer(topic.title);
     assert.equal(result.topicId, topic.id, topic.title);
     assert.ok(result.reply.length > 20 && result.reply.length < 360, topic.title);
-    assert.equal(result.responseVersion, 7);
+    assert.equal(result.responseVersion, 8);
     assert.deepEqual(result.suggestions, [], topic.title);
     assert.doesNotMatch(result.reply, /facebook\.com|Page:|^\s*\d+[.)]\s|нэр эсвэл дугаараар/gim, topic.title);
   }
@@ -111,9 +111,9 @@ test('greetings, clarifications, thanks, and fallback stay polite without techni
   }
   assert.match(answer('чи хэн бэ').reply, /(?:ухаалаг|автомат) туслах/);
 });
-test('friendly opening discloses assistant identity, repeat greetings and mixed greeting questions work', () => {
+test('brief opening and mixed greeting questions work; identity is explained when asked', () => {
   const hi = answer('Сайн байна уу');
-  assert.match(hi.reply, /Чимгээ.*ухаалаг туслах/);
+  assert.match(hi.reply, /^Сайн байна уу/); assert.doesNotMatch(hi.reply,/Би Чимгээ/);
   assert.ok(hi.reply.length < 120);
   assert.ok(answer('hello', [assistantTurn(hi)]).reply.length < 60);
   assert.match(answer('Сайн уу, хаяг хаана вэ').reply, /311 тоот/);
@@ -136,10 +136,10 @@ test('staff routing asks the reason and uses context without inventing employee 
   assert.match(order.reply, /захиалга/);
   assert.match(order.reply, /9912 9016/);
 });
-test('Messenger first substantive response discloses identity once', async () => {
+test('Messenger first substantive response greets briefly and answers in one text', async () => {
  const { openingTurn } = await import('../conversation.js');
  const result = openingTurn(answer('хаяг'), []);
- assert.match(result.reply,/ухаалаг туслах/); assert.match(result.reply,/311 тоот/);
+ assert.match(result.reply,/^Сайн байна уу!/); assert.match(result.reply,/311 тоот/); assert.doesNotMatch(result.reply,/Би Чимгээ|ухаалаг туслах/);
  const next = openingTurn(answer('утас'), [assistantTurn(result)]);
  assert.doesNotMatch(next.reply,/ухаалаг туслах/);
 });

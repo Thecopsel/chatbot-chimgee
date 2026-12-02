@@ -1,3 +1,4 @@
+import {IMAGE_TTL,messageImage,refersToImage,answerImageQuestion,imageAcknowledgement} from './image-assistance.js';
 import { historyFrom, assistantTurn, openingTurn } from './conversation.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -17,6 +18,8 @@ export function validSignature(raw, signature, secret) {
 
 export function createApp(config = process.env, fetcher = fetch) {
   const conversations = new Map();
+  const greeted = new Set();
+  const images = new Map();
   const seen = new Map();
   const pending = new Map();
   const limits = new Map();
@@ -37,9 +40,25 @@ export function createApp(config = process.env, fetcher = fetch) {
   async function handleEvent(event) {
     const id = event.sender.id;
     const message = (typeof event.message.quick_reply?.payload === 'string' ? event.message.quick_reply.payload : event.message.text || '').trim();
+    const receivedImage=messageImage(event.message);
+    if(receivedImage) {
+      const prior=images.get(id);if(prior?.timer)clearTimeout(prior.timer);
+      const record={...receivedImage,timer:null};images.set(id,record);
+      if(!message){
+        record.timer=setTimeout(async()=>{
+          const history=conversations.get(id)?.history||[];
+          const response=openingTurn(imageAcknowledgement(),history,greeted.has(id));
+          try{await sendMessenger(id,response.reply);greeted.add(id);conversations.set(id,{at:Date.now(),history:[...history,assistantTurn(response)].slice(-12)});}catch{console.error('Image acknowledgement failed.');}
+          record.timer=null;
+        },4000);record.timer.unref();return;
+      }
+    }
+    const pendingImage=images.get(id);
+    if(pendingImage?.timer){clearTimeout(pendingImage.timer);pendingImage.timer=null;}
     if (!message && event.message.attachments) {
-      await sendMessenger(id, 'Одоогоор зураг, дуу, файлыг уншиж тайлбарлах боломжгүй байна. Та асуултаа текстээр бичиж эсвэл “Цэс” гэж илгээгээрэй.', ['Цэс']);
-      return;
+      const history=conversations.get(id)?.history||[];
+      await sendMessenger(id,openingTurn({reply:'Энэ файлыг ажилтан шалгах шаардлагатай. Чимгээ · 9912 9016.'},history,greeted.has(id)).reply);
+      greeted.add(id);return;
     }
     if (!message || message.length > 4000) {
       await sendMessenger(id, 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.');
@@ -47,9 +66,13 @@ export function createApp(config = process.env, fetcher = fetch) {
     }
     const now = Date.now();
     for (const [key, value] of conversations) if (now - value.at > 1800000) conversations.delete(key);
+    for(const [key,value] of images)if(now-value.at>=IMAGE_TTL){if(value.timer)clearTimeout(value.timer);images.delete(key);}
     const history = conversations.get(id)?.history || [];
     try {
-      let result = openingTurn(await answer(message, history), history);
+      let result = pendingImage && now-pendingImage.at<IMAGE_TTL && refersToImage(message)
+        ? await answerImageQuestion(message,history,pendingImage,{})
+        : await answer(message,history);
+      result=openingTurn(result,history,greeted.has(id));
       if (result.serviceAction) {
         const {serviceAction,requestHandover,...safe}=result;
         result={...safe,reply:'Хүсэлтийн мэдээлэл ирлээ. Чимгээ эзэнтэй 9912 9016 дугаараар баталгаажуулаарай.'};
@@ -57,6 +80,10 @@ export function createApp(config = process.env, fetcher = fetch) {
       // Messenger accepts at most 2000 characters per text message.
       const chars = Array.from(result.reply);
       for (let i = 0; i < chars.length; i += 1900) await sendMessenger(id, chars.slice(i, i + 1900).join(''), i + 1900 >= chars.length ? result.suggestions : []);
+      if(result.requestHandover){
+        try{await fetcher(`https://graph.facebook.com/${config.META_GRAPH_VERSION||'v23.0'}/${publicStore().pageId}/pass_thread_control`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${config.META_PAGE_ACCESS_TOKEN}`},signal:AbortSignal.timeout(8000),body:JSON.stringify({recipient:{id},target_app_id:263902037430900,metadata:'Shop assistance requested'})});}catch{console.error('Staff handover unavailable.');}
+      }
+      greeted.add(id);
       if (conversations.size >= 1000) conversations.delete(conversations.keys().next().value);
       conversations.set(id, { at: now, history: [...history, { role: 'user', content: message }, assistantTurn(result)].slice(-12) });
     } catch {
@@ -136,7 +163,7 @@ export function createApp(config = process.env, fetcher = fetch) {
       try {
         const result=await answer(body.message.trim(),history);
         if(result.serviceAction){const {serviceAction,requestHandover,...safe}=result;return json(200,{...safe,reply:'Вэб чатаас хүсэлт хараахан илгээгдээгүй. Messenger-ээр бичээрэй, эсвэл 9912 9016-д холбогдоорой.'});}
-        return json(200,result);
+        return json(200,openingTurn(result,history));
       }
       catch { return json(502, { error: 'Одоогоор хариу өгөхөд саатал гарлаа. Та түр хүлээгээд дахин оролдоорой.' }); }
     } catch {

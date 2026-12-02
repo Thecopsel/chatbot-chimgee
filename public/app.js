@@ -109,6 +109,6 @@ clear.addEventListener('click', () => {
   history = [];
   messages.replaceChildren();
   showSuggestions(['Дээлийн загвар, төрлүүд', 'Бүтээгдэхүүний үнэ', 'Размер ба хэмжээс', 'Захиалга өгөх', 'Оёдлын салоны асуултууд']);
-  add('assistant', 'Сайн байна уу. Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд хэрхэн туслах вэ? 🌿');
+
   input.focus();
 });

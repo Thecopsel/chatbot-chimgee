@@ -104,7 +104,8 @@ test('Durable session persists delivery failure and retries after restart', asyn
   assert.equal((await db.list({ prefix: 'job:' })).size, 0);
   assert.equal((await db.get('message:retry')).status, 'done');
 });
-test('quick reply payload retains full topic name and unsupported attachments request text', async () => {
+test('legacy quick replies remain readable and image-only messages wait briefly for the question', async t => {
+  let now=1800000000000;t.mock.method(Date,'now',()=>now);
   const db = storage();
   const sent = [];
   const session = new MessengerSession({ storage: db }, config, async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('ok'); });
@@ -113,7 +114,8 @@ test('quick reply payload retains full topic name and unsupported attachments re
   assert.match(sent[0].message.text, /аль загварын үнийг/);
   await session.fetch(request('/enqueue', { sender: { id: '123' }, message: { mid: 'photo', attachments: [{ type: 'image' }] } }));
   db.clearAlarm(); await session.alarm();
-  assert.match(sent[1].message.text, /текстээр/);
+  assert.equal(sent.length,1);now+=4001;db.clearAlarm();await session.alarm();
+  assert.match(sent[1].message.text,/Зургийг хүлээн авлаа/);assert.doesNotMatch(sent[1].message.text,/боломжгүй|Цэс/);
 });
 
 test('Worker routes public policy pages and their clean URLs to assets', async () => {
@@ -162,7 +164,7 @@ test('health reports missing configuration names without exposing secret values'
   const response = await worker.fetch(request('/health'), env);
   const raw = await response.text();
   const data = JSON.parse(raw);
-  assert.equal(data.release, 'shop-photo-followups-v7');
+  assert.equal(data.release, 'shop-image-context-v8');
   assert.equal(data.checks.appSecret, true);
   assert.equal(data.checks.pageAccessToken, true);
   assert.equal(data.messengerConfigured, true);
@@ -220,7 +222,7 @@ test('read-only connection check is rate limited and does not request missing cr
   const response = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: limiter });
   const data = await response.json();
   assert.equal(data.meta.credentials, 'missing');
-  assert.equal(data.release, 'shop-photo-followups-v7');
+  assert.equal(data.release, 'shop-image-context-v8');
   const limited = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
   assert.equal(limited.status, 429);
 });

@@ -57,7 +57,7 @@ const categoryChoices = () => [...shopCategories.map(({ title }) => title), ...(
 const generalCategories = categories.filter(category => !shopCategories.some(shop => shop.id === category.id));
 function make(reply, suggestions = [], kind = 'answer', extra = {}) {
   const choices = [...new Set(suggestions)].slice(0, 16);
-  return { mode: 'local', responseVersion: 7, kind, reply: reply.trim(), suggestions: choices, ...extra };
+  return { mode: 'local', responseVersion: 8, kind, reply: reply.trim(), suggestions: choices, ...extra };
 }
 function menu(prefix = 'Chimeg Fashion-ийн туслах байна. Дээл сонголт, размер, захиалга эсвэл хүргэлтийн талаар юуг мэдэхийг хүсэж байна вэ?') {
   return make(prefix, categoryChoices(), 'menu');
@@ -213,7 +213,7 @@ function baseAnswer(message, history = []) {
     [/\b(?:une|uniin|unetei|price)\b/, 'shop-7'],
     [/\b(?:belen|uldegdel|stock)\b/, 'shop-8'],
     [/\b(?:utas|phone)\b(?!.*(?:zai|battery))/, 'shop-2'],
-    [/\b(?:hayag|bairshil|location|address)\b(?!.*(?:facebook|sergee|hacked))/, 'shop-3'],
+    [/\b(?:hayag|hayg|hyg|hyag|bairshil|location|address)\b(?!.*(?:facebook|sergee|hacked))/, 'shop-3'],
     [/\b(?:ajillah tsag|hours)\b/, 'shop-4']
   ];
   // Specific unrelated topics (e.g. phone battery, account recovery) stay in the general library.
@@ -239,7 +239,7 @@ function baseAnswer(message, history = []) {
 
 const intro = 'Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Дээл, размер, захиалгын мэдээллээр тусална.';
 function introduction(history) {
-  return make(history.some(turn => turn.role === 'assistant') ? 'Тавтай морилно уу. Танд хэрхэн туслах вэ? 🌿' : 'Сайн байна уу. Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Танд хэрхэн туслах вэ? 🌿', [], 'greeting');
+  return make(history.some(turn => turn.role === 'assistant') ? 'Тавтай морилно уу. Танд хэрхэн туслах вэ? 🌿' : 'Сайн байна уу! 😊 Танд хэрхэн туслах вэ?', [], 'greeting');
 }
 function contactAnswer(message, history) {
   const query = normalize(message);
@@ -285,7 +285,7 @@ function rawAnswer(message, history = []) {
     const rest = message.replace(/^(?:сайн (?:байна )?уу|сайн бну|сну|sain (?:baina )?uu|sain bainuu|sain bnu|snu|sn uu|hi|hello|мэндчилгээ|өглөөний мэнд|өдрийн мэнд|оройн мэнд)[!.,?\s]*/i, '').trim();
     if (rest && normalize(rest) !== query) {
       const result = answer(rest, history);
-      return { ...result, reply: `Сайн байна уу! ${!history.length ? 'Би Чимгээ, ухаалаг туслах. 😊\n\n' : ''}${result.reply}` };
+      return { ...result, reply: `Сайн байна уу! 😊 ${result.reply}` };
     }
     return introduction(history);
   }

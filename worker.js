@@ -1,3 +1,4 @@
+import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerImageQuestion } from './image-assistance.js';
 import { OrderStore, handleOrderApi } from './orders.js';
 import { WebsiteLibrary, answerWithWebsite } from './website.js';
 import { PagePostLibrary, answerWithPosts } from './page-posts.js';
@@ -89,13 +90,13 @@ export default {
     try {
       const orderApi = await handleOrderApi(request, env);
       if (orderApi) return orderApi;
-      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-photo-followups-v7', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
+      if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-image-context-v8', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
       if (request.method === 'GET' && url.pathname === '/connection-check') {
         if (!env.CHAT_RATE_LIMITER) return json(503, { error: 'Diagnostic rate limiter is not configured' });
         const budget = await env.CHAT_RATE_LIMITER.limit({ key: 'read-only-meta-connection-check' });
         if (!budget.success) return json(429, { error: 'Түр хүлээгээд дахин шалгана уу.' });
         const meta = await checkMetaConnection(env, publicStore().pageId);
-        return json(200, { release: 'shop-photo-followups-v7', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+        return json(200, { release: 'shop-image-context-v8', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
       }
       if (request.method === 'GET' && url.pathname === '/website-status') {
         const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
@@ -162,7 +163,7 @@ export default {
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json(400, { error: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.' });
       let history;
       try { history = historyFrom(body.history); } catch { return json(400, { error: 'Өмнөх яриаг тань сэргээж чадсангүй. Та чатаа цэвэрлээд дахин оролдоорой.' }); }
-      return json(200, await customerAnswer(body.message.trim(), history, env));
+      return json(200, openingTurn(await customerAnswer(body.message.trim(), history, env), history));
     } catch (error) {
       if (error instanceof RangeError) return json(413, { error: 'Хүсэлт хэт том байна.' });
       console.error('Worker request failed; check runtime configuration.');
@@ -184,11 +185,11 @@ export class MessengerSession {
       }
       return this.website.fetch(request);
     }
-    if (['/posts-sync', '/posts-status', '/posts-search'].includes(new URL(request.url).pathname)) {
+    if (['/posts-sync', '/posts-status', '/posts-search', '/posts-match-image'].includes(new URL(request.url).pathname)) {
       // Bootstrap in the background; customer replies never wait on the Graph crawl.
       if (new URL(request.url).pathname !== '/posts-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('posts:meta');
-        if ((!meta || meta.state !== 'ready') && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.posts.sync());
+        if ((!meta || meta.state !== 'ready' || new URL(request.url).pathname==='/posts-match-image' && !meta.mediaIndexVersion) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.posts.sync());
       }
       return this.posts.fetch(request);
     }
@@ -204,7 +205,7 @@ export class MessengerSession {
       const sequence = (await txn.get('sequence') || 0) + 1;
       await txn.put('sequence', sequence);
       const key = `job:${String(sequence).padStart(16, '0')}`;
-      await txn.put(key, { event, attempts: 0, sentChunks: 0 });
+      await txn.put(key, { event, enqueuedAt: now, attempts: 0, sentChunks: 0 });
       await txn.put(`message:${event.message.mid}`, { status: 'queued', key });
       return { status: 'queued', wasEmpty: jobs.size === 0 };
     });
@@ -254,7 +255,7 @@ export class MessengerSession {
     for (const [key, record] of records) if (record.status !== 'queued' && record.expires <= now) await this.storage.delete(key);
     let context = await this.storage.get('context');
     if (context && now - context.at >= HISTORY_TTL) { await this.storage.delete('context'); context = undefined; }
-    const jobs = await this.storage.list({ prefix: 'job:', limit: 1 });
+    const jobs = await this.storage.list({ prefix: 'job:', limit: 100 });
     if (!jobs.size) {
       if (records.size || context || requests.size) await this.storage.setAlarm(now + (records.size || context ? HISTORY_TTL : 24*60*60*1000));
       return;
@@ -274,17 +275,38 @@ export class MessengerSession {
         return;
       }
     }
+    const incomingImage=job.imageData || messageImage(job.event.message,job.enqueuedAt||now);
+    const rawText=(typeof job.event.message.quick_reply?.payload==='string'?job.event.message.quick_reply.payload:job.event.message.text||'').trim();
+    if(incomingImage && !job.imageSaved){
+      const prior=context?.pendingImage;
+      const refs=prior && incomingImage.at-prior.at<10000?prior.references:[];
+      const pendingImage={at:incomingImage.at,references:[...new Set([...refs,...incomingImage.references])].slice(0,10)};
+      context={...context,at:now,history:context?.history||[],pendingImage};
+      await this.storage.put('context',context);
+      job.imageData=pendingImage;job.imageSaved=true;await this.storage.put(key,job);
+    }
+    if(incomingImage && !rawText && !job.result){
+      // Adjacent photo(s) + a short question are one customer request, not two replies.
+      if(jobs.size>1){
+        await this.storage.transaction(async txn=>{await txn.put(`message:${job.event.message.mid}`,{status:'done',expires:now+DEDUP_TTL});await txn.delete(key);});
+        await this.storage.setAlarm(now+25);report('image_context_saved',{combinedWithFollowup:true});return;
+      }
+      job.imageWaitUntil=job.imageWaitUntil||now+4000;
+      if(now<job.imageWaitUntil){await this.storage.put(key,job);await this.storage.setAlarm(job.imageWaitUntil);return;}
+    }
     try {
       const message = (typeof job.event.message.quick_reply?.payload === 'string' ? job.event.message.quick_reply.payload : job.event.message.text || '').trim();
       const history = context?.history || [];
       // Save the response before delivery so retries retain exactly the same menu/context.
-      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 7)) {
+      if (!job.result || (!job.sentChunks && job.result.responseVersion !== 8)) {
         job.message = message;
         job.result = !message && job.event.message.attachments
-          ? { reply: 'Одоогоор зураг, дуу, файлыг уншиж тайлбарлах боломжгүй байна. Та асуултаа текстээр бичиж эсвэл “Цэс” гэж илгээгээрэй.', suggestions: ['Цэс'] }
+          ? incomingImage ? imageAcknowledgement() : {reply:'Энэ файлын мэдээллийг ажилтан шалгах шаардлагатай. Чимгээ · 9912 9016.',suggestions:[],requestHandover:true}
           : (!message || message.length > 4000)
             ? { reply: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.', suggestions: ['Цэс'] }
-            : await customerAnswer(message, history, this.env, true);
+            : context?.pendingImage && now-context.pendingImage.at<IMAGE_TTL && refersToImage(message)
+              ? freshReply(await answerImageQuestion(message,history,context.pendingImage,this.env),history)
+              : await customerAnswer(message, history, this.env, true);
         if (job.result.serviceAction?.type === 'order_request') {
           const requestKey=`request:${job.event.message.mid}`;
           let record=await this.storage.get(requestKey);
@@ -299,8 +321,8 @@ export class MessengerSession {
           job.result.reply=`Хүсэлт ${record.reference} бүртгэгдлээ. Чимгээ эзэн үнэ, үлдэгдлийг шалгаж баталгаажуулна. 📞 9912 9016`;
           delete job.result.serviceAction;
         }
-        job.result = openingTurn(job.result, history);
-        job.result.responseVersion = 7;
+        job.result = openingTurn(job.result, history,await this.storage.get('greeted')===true);
+        job.result.responseVersion = 8;
         await this.storage.put(key, job);
       }
       const chars = Array.from(job.result.reply);
@@ -315,7 +337,7 @@ export class MessengerSession {
         try {
           const response=await this.fetcher(`https://graph.facebook.com/${this.env.META_GRAPH_VERSION||'v23.0'}/${publicStore().pageId}/pass_thread_control`,{
             method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${this.env.META_PAGE_ACCESS_TOKEN}`},signal:AbortSignal.timeout(8000),
-            body:JSON.stringify({recipient:{id:job.event.sender.id},target_app_id:263902037430900,metadata:'Customer requested staff assistance'})
+            body:JSON.stringify({recipient:{id:job.event.sender.id},target_app_id:263902037430900,metadata:'Shop assistance requested'})
           });
           const data=await response.json();
           report(data.success===true?'handover_sent':'handover_unavailable',{httpStatus:response.status,...(Number.isInteger(data.error?.code)?{metaCode:data.error.code}:{})});
@@ -323,7 +345,8 @@ export class MessengerSession {
         job.handoverAttempted=true;await this.storage.put(key,job);
       }
       await this.storage.transaction(async txn => {
-        if (job.message && job.message.length <= 4000) await txn.put('context', { at: now, history: [...history, { role: 'user', content: job.message }, assistantTurn(job.result)].slice(-12) });
+        await txn.put('context', { ...context, at: now, history: [...history, ...(job.message && job.message.length<=4000?[{role:'user',content:job.message}]:[]), assistantTurn(job.result)].slice(-12) });
+        await txn.put('greeted',true);
         await txn.put(`message:${job.event.message.mid}`, { status: 'done', expires: now + DEDUP_TTL });
         await txn.delete(key);
       });

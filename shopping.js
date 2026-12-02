@@ -17,7 +17,7 @@ export function shoppingIntent(message,history=[]) {
  const last=history.findLast(x=>x.role==='assistant');
  const sizingContext=last?.topicId?.startsWith('sizes-') || last?.flow?.kind==='recommend';
  const measurements=message.match(/^\s*(\d{2,3})[ ,/]+(\d{2,3})[ ,/]+(\d{2,3})\s*(?:см|cm)?\s*$/i);
- const result=(reply,extra={})=>({mode:'local',responseVersion: 7,kind:'shopping',suggestions:[],reply,...extra});
+ const result=(reply,extra={})=>({mode:'local',responseVersion: 8,kind:'shopping',suggestions:[],reply,...extra});
  if(sizingContext && measurements) return result(`Цээж ${measurements[1]}, бэлхүүс ${measurements[2]}, ташаа ${measurements[3]} см гэж ойлголоо. Аль загварын хэмжээний хүснэгттэй харьцуулах вэ?`,{topicId:'sizes-1'});
  const label=[female?'Эмэгтэй':male?'Эрэгтэй':child?'Хүүхдийн':'',thin?'нимгэн':'',silk?'торгон':'',hunnu?'Хүннү':'','дээл'].filter(Boolean).join(' ');
  const catalogQuery=[female?'эмэгтэй':male?'эрэгтэй':child?'хүүхдийн':'',silk?'торгон':'',hunnu?'Хүннү':'','дээл'].filter(Boolean).join(' ');
@@ -53,12 +53,12 @@ export function catalogRequest(message, history = []) {
 export function shoppingDialog(message,history=[]) {
  const q=normalize(message),last=history.findLast(x=>x.role==='assistant');
  const f=last?.flow?.kind==='recommend'?last.flow:null;
- const result=(reply,step,data={},extra={})=>({mode:'local',responseVersion: 7,kind:'shopping_dialog',suggestions:[],reply,...(step?{flow:{kind:'recommend',step,data}}:{}),...extra});
+ const result=(reply,step,data={},extra={})=>({mode:'local',responseVersion: 8,kind:'shopping_dialog',suggestions:[],reply,...(step?{flow:{kind:'recommend',step,data}}:{}),...extra});
  if(/une.*(?:undur|ih|unetei)|het unetei|unetei baina/.test(q)) {
   const data={...(f?.data||{})};delete data.budget;
   if(data.gender && data.occasion)return result('Танд тохирох өөр сонголт харъя. Ямар төсөвт багтаахыг хүсэж байна вэ?','budget',data);
  }
- if(/\b(?:hayag\w*|bairshil\w*|utas\w*|holboo\w*|zahialg\w*|hurgelt\w*|tulbur\w*|butsaah|solih|ajillah|operator|ezen)\b/.test(q))return null;
+ if(/\b(?:hayag\w*|hayg|hyg|hyag|bairshil\w*|utas\w*|holboo\w*|zahialg\w*|hurgelt\w*|tulbur\w*|butsaah|solih|ajillah|operator|ezen)\b/.test(q))return null;
  if(/^(?:za )?bayar(?:lalaa|rlalaa|laa)|^thank|^(?:sain|hi|hello|bayartai|bye)(?: |$)/.test(q))return null;
  if(last?.detailOffered && /^(?:tiim|tegii|delgerengui|ugui|no)$/.test(q))return null;
  if(/^(?:bolih|bolyo|tses|menu|home)$/.test(q))return null;

@@ -1,3 +1,4 @@
+import { mediaReference, productCodes } from './image-assistance.js';
 import { detailAccepted, sourceExcerpt } from './conversation.js';
 // Read only public Page posts with the Page token. No credentials/provider text in logs.
 import { normalize } from './bot.js';
@@ -22,7 +23,7 @@ export function postResult(message, history, posts, status = {}) {
   const date = /^\d{4}-\d{2}-\d{2}/.exec(post.created_time || '')?.[0];
   const excerpt = detailed ? sourceExcerpt(post.message, 3000) : sourceExcerpt(post.message);
   const detailOffered = !detailed && excerpt !== post.message.trim();
-  return { mode: 'local', responseVersion: 7, kind: 'page_post', topicId: `post:${post.id}`, suggestions: [], ...(detailOffered ? {detailOffered:true} : {}), reply: `${date ? date + '-ний пост:\n\n' : ''}${excerpt}\n\nҮнэ, үлдэгдлийг ${status.phone || '9912 9016'}-д лавлаарай.${detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''}` };
+  return { mode: 'local', responseVersion: 8, kind: 'page_post', topicId: `post:${post.id}`, suggestions: [], ...(detailOffered ? {detailOffered:true} : {}), reply: `${date ? date + '-ний пост:\n\n' : ''}${excerpt}\n\nҮнэ, үлдэгдлийг ${status.phone || '9912 9016'}-д лавлаарай.${detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''}` };
 
 }
 export function wantsPosts(message, result, history = []) {
@@ -62,7 +63,7 @@ export class PagePostLibrary {
     try {
       for (let pass = 0; pass < (cursor ? 2 : 1); pass++) {
         const url = new URL(`https://graph.facebook.com/${version}/${this.pageId}/posts`);
-        url.searchParams.set('fields', 'id,message,created_time'); url.searchParams.set('limit', '50'); url.searchParams.set('appsecret_proof', proof);
+        url.searchParams.set('fields', 'id,message,created_time,full_picture'); url.searchParams.set('limit', '50'); url.searchParams.set('appsecret_proof', proof);
         if (pass === 1 && cursor) url.searchParams.set('after', cursor);
         const response = await this.fetcher(url, { headers: { Authorization: `Bearer ${this.env.META_PAGE_ACCESS_TOKEN}` }, signal: AbortSignal.timeout(8000) });
         const data = await response.json();
@@ -73,7 +74,7 @@ export class PagePostLibrary {
         if (!Array.isArray(data.data)) throw new Error('invalid response');
         for (const post of data.data) {
           if (typeof post.id !== 'string' || !/^[\d_]+$/.test(post.id)) continue;
-          if (typeof post.message === 'string' && post.message.trim()) await this.storage.put(`post:${post.id}`, { id: post.id, message: post.message.slice(0,20000), created_time: typeof post.created_time === 'string' ? post.created_time : '', generation });
+          if (typeof post.message === 'string' && post.message.trim()) await this.storage.put(`post:${post.id}`, { id: post.id, message: post.message.slice(0,20000), created_time: typeof post.created_time === 'string' ? post.created_time : '', mediaReferences:[mediaReference(post.full_picture)].filter(Boolean), generation });
           else await this.storage.delete(`post:${post.id}`);
         }
         const next = data.paging?.next && data.paging?.cursors?.after;
@@ -84,7 +85,7 @@ export class PagePostLibrary {
         const records = await this.storage.list({ prefix: 'post:', limit: 10000 });
         for (const [key, post] of records) if (post.generation !== generation) await this.storage.delete(key);
       }
-      await this.storage.put('posts:meta', { attemptAt: meta.attemptAt, state: 'ready', lastSync: new Date().toISOString(), historyComplete: complete || meta.historyComplete === true, cursor, generation: complete ? null : generation });
+      await this.storage.put('posts:meta', { attemptAt: meta.attemptAt, state: 'ready', lastSync: new Date().toISOString(), historyComplete: complete || meta.historyComplete === true, mediaIndexVersion:1, cursor, generation: complete ? null : generation });
     } catch { await this.storage.put('posts:meta', { ...meta, state: 'network_or_provider_error' }); }
     return this.status();
   }
@@ -92,6 +93,15 @@ export class PagePostLibrary {
     const path = new URL(request.url).pathname;
     if (path === '/posts-sync') return json(await this.sync());
     if (path === '/posts-status') return json(await this.status());
+    if(path==='/posts-match-image') {
+      const body=await request.json();
+      const references=Array.isArray(body.references)?body.references.filter(x=>typeof x==='string'&&x.length<300).slice(0,10):[];
+      const meta=await this.storage.get('posts:meta');
+      if(meta?.state!=='ready' || !meta.lastSync || Date.now()-Date.parse(meta.lastSync)>24*3600000)return json({match:null});
+      const records=await this.storage.list({prefix:'post:',limit:10000});
+      const matches=[...records.values()].filter(post=>post.mediaReferences?.some(ref=>references.includes(ref)));
+      return json({match:matches.length===1?{productCodes:productCodes(matches[0].message)}:null});
+    }
     const { message, history } = await request.json();
     const records = await this.storage.list({ prefix: 'post:', limit: 10000 });
     const meta = await this.storage.get('posts:meta');

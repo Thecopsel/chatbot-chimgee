@@ -8,5 +8,5 @@ export function requestFlow(message, history) {
  const intent=purchase || /zahialga og|zahialg.*(?:hiiy|hiiye|hiih|uguh|ugmuur)|zahialya|zahialay|yaa?j.*zahial|haana.*zahial/.test(q);
  if(!intent&&!status&&previous?.kind!=='order')return null;
  const url=publicStore().orderUrl;
- return {mode:'local',responseVersion: 7,kind:'order_link',topicId:status?'orders-6':'orders-1',suggestions:[],reply:status?`Өөрийн хүсэлтийн төлөвийг эндээс хараарай:\n${url}?view=orders\nӨөр төхөөрөмжөөс бол хадгалсан баримтын холбоосоо нээнэ.`:`Захиалгын хүсэлтээ энд илгээгээрэй:\n${url}\nЗагвар, өнгө, хэмжээсээ бичнэ. Чимгээ эзэн шалгаад баталгаажуулна.`};
+ return {mode:'local',responseVersion: 8,kind:'order_link',topicId:status?'orders-6':'orders-1',suggestions:[],reply:status?`Өөрийн хүсэлтийн төлөвийг эндээс хараарай:\n${url}?view=orders\nӨөр төхөөрөмжөөс бол хадгалсан баримтын холбоосоо нээнэ.`:`Захиалгын хүсэлтээ энд илгээгээрэй:\n${url}\nЗагвар, өнгө, хэмжээсээ бичнэ. Чимгээ эзэн шалгаад баталгаажуулна.`};
 }

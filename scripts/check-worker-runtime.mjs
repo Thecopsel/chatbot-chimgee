@@ -28,6 +28,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       assert.ok(new URL(request.url).searchParams.get('appsecret_proof'));
       return Response.json({ id: '100228752830527' });
     }
+    if(new URL(request.url).pathname.endsWith('/pass_thread_control'))return Response.json({success:true});
     sent.push(await request.json());
     return Response.json({ message_id: 'mocked-delivery' });
   }
@@ -39,8 +40,8 @@ async function waitForCount(count, iterations = 450) {
   }
   throw new Error(`Expected ${count} deliveries, got ${sent.length}`);
 }
-async function incoming(mid, text) {
-  const raw = JSON.stringify({ object: 'page', entry: [{ id: 'page-1', messaging: [{ sender: { id: '123' }, message: { mid, text } }] }] });
+async function incoming(mid, text, sender = '123', attachments) {
+  const raw = JSON.stringify({ object: 'page', entry: [{ id: 'page-1', messaging: [{ sender: { id: sender }, message: { mid, text, ...(attachments?{attachments}:{}) } }] }] });
   const signature = `sha256=${createHmac('sha256', 'local-test-secret').update(raw).digest('hex')}`;
   const response = await mf.dispatchFetch('https://example.test/webhook', { method: 'POST', headers: { 'x-hub-signature-256': signature }, body: raw });
   assert.equal(response.status, 200, await response.text());
@@ -135,6 +136,12 @@ try {
   await waitForCount(4);
   assert.match(sent[3].message.text,/view=shop/);
   assert.deepEqual(Object.keys(sent[3].message),['text']);
+  await incoming('first-address', 'Hayg', '456');
+  await waitForCount(5);assert.match(sent[4].message.text,/^Сайн байна уу! 😊/);assert.match(sent[4].message.text,/311 тоот/);assert.doesNotMatch(sent[4].message.text,/Би Чимгээ|Яг аль/);
+  await incoming('second-phone', 'utas', '456');await waitForCount(6);assert.doesNotMatch(sent[5].message.text,/Сайн байна уу|Би Чимгээ/);
+  await incoming('customer-photo',undefined,'789',[{type:'image',payload:{url:'https://scontent.test.fbcdn.net/987654_112233_445566_n.jpg?private=test'}}]);
+  await incoming('photo-price','Une','789');await waitForCount(7);assert.match(sent[6].message.text,/ажилтан|Чимгээ/);assert.match(sent[6].message.text,/^Сайн байна уу/);assert.doesNotMatch(sent[6].message.text,/кодыг|Цэс|унших боломжгүй/);
+  await new Promise(resolve=>setTimeout(resolve,300));assert.equal(sent.length,7);
   for (let i = 5; i < 20; i++) {
     const response = await mf.dispatchFetch('https://example.test/api/chat', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
     assert.equal(response.status, 200);

@@ -32,10 +32,10 @@ export function historyFrom(value) {
   });
 }
 
-// Messenger has no static welcome bubble: disclose identity on the first reply too.
-export function openingTurn(result, history) {
-  if (history.some(turn => turn.role === 'assistant') || /ухаалаг (?:автомат )?туслах/.test(result.reply)) return result;
-  return { ...result, reply: `Сайн байна уу! Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. 😊\n\n${result.reply}` };
+// One brief greeting, joined to the actual first answer; never a separate welcome send.
+export function openingTurn(result, history, alreadyGreeted = false) {
+  if (alreadyGreeted || history.some(turn => turn.role === 'assistant') || /^(?:Сайн(?: байна)? уу|Сайн байна[.!]|Тавтай морил)/i.test(result.reply)) return result;
+  return { ...result, reply: `Сайн байна уу! 😊 ${result.reply}` };
 }
 
 export function detailAccepted(message, history) {
@@ -58,6 +58,7 @@ export function replySignature(value) {
   const prefix=oldWrappers.find(x=>text.toLowerCase().startsWith(x.toLowerCase()));
   if(!prefix)break;text=text.slice(prefix.length).trim();
  }
+ text=text.replace(/^Сайн(?: байна)? уу[!.?\s😊🌿]*/i,'');
  text=text.replace(/Дэлгэрэнгүй тайлбарлах уу\??\s*$/i,'');
  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 }
@@ -66,7 +67,10 @@ export function replySignature(value) {
 export function freshReply(result, history = []) {
  const seen=new Set(history.filter(x=>x.role==='assistant').map(x=>replySignature(x.content)));
  if(!seen.has(replySignature(result.reply)))return result;
- const specific=result.kind==='catalog_link'?[
+ const specific=result.kind==='image_handover'?[
+  'Энэ зургийн үнийг одоогоор баттай хэлэх мэдээлэл алга. Чимгээтэй 9912 9016 дугаараар шууд холбогдоно уу.',
+  'Зурагтай холбоотой хүсэлтэд ажилтны шалгалт хэрэгтэй байна. Холбоо барих утас 9912 9016.'
+ ]:result.kind==='catalog_link'?[
   'Аль загварын зургийг хайж байна вэ? Нэр эсвэл кодыг хэлж өгнө үү.',
   'Каталогийн холбоос нээгдэж байна уу, эсвэл зураг ачаалахгүй байна уу?',
   'Та тодорхой загварын зураг үзэхийг хүсэж байна уу, эсвэл өөр хэв маяг сонирхож байна уу?'

@@ -2,7 +2,7 @@
 export const languageVariants = {
  'shop-1': ['чимэг', 'чимэг фешн', 'chimeg', 'chimeg fashion гэж', 'танайх юу хийдэг', 'юу оёдог', 'ямар газар', 'хэдэн онд эхэлсэн', 'heden ond', 'yu hiideg', 'yu oyodog', 'tanaih yamar gazar'],
  'shop-2': ['утас хэд', 'утас хэд вэ', 'утас хэд вэ ээ', 'утасаа', 'утсаа', 'утасны дугаар өгөөч', 'дугаараа', 'дугаар хэд', 'холбогдох утас', 'залгах дугаар', 'гар утасны дугаар', 'utas hed we', 'utas hed wee', 'utas hed ve', 'dugaaraa', 'dugaar hed', 'holbogdoh utas', 'zalgah dugaar', 'zalgah utas', 'mobile', 'утсаны дугаар'],
- 'shop-3': ['хаана вэ', 'хаана байрладаг', 'хаана очих', 'хаягаа', 'байршлаа', 'яг хаана', 'зүүн 4 зам', 'kharkhorum', 'хар хорум', 'хаашаа очих', 'haana we', 'haana ve', 'haana baidgiin', 'haana bairladag', 'haygaa', 'hayagaa', 'bairshilaa'],
+ 'shop-3': ['hayg', 'hyg', 'hyag', 'хаяг', 'хаана вэ', 'хаана байрладаг', 'хаана очих', 'хаягаа', 'байршлаа', 'яг хаана', 'зүүн 4 зам', 'kharkhorum', 'хар хорум', 'хаашаа очих', 'haana we', 'haana ve', 'haana baidgiin', 'haana bairladag', 'haygaa', 'hayagaa', 'bairshilaa'],
  'shop-4': ['хэдээс хэд', 'хэдэд нээх', 'хэдэд хаах', 'хэзээ онгойх', 'ажлын цаг', 'бямба ажиллах', 'ням ажиллах', 'амралтын өдөр', 'ажилладаг цаг', 'ajliin tsag', 'hedees hed', 'hedees hed', 'heded neeh', 'heded haah'],
  'shop-7': ['үнэ хэд', 'ямар үнэтэй', 'үнэ ханш', 'үнийг', 'үнээ', 'үнэтэй вэ', 'хэдэн төгрөгийн', 'ямар үнээр', 'une hed', 'une hansh', 'ymar unetei', 'yamar unetei', 'unii medeelel'],
  'shop-8': ['бэлэн байгаа', 'бэлэн дээл', 'бэлэн хувцас', 'барааны үлдэгдэл', 'бэлнээр', 'худалдаанд байгаа', 'belen baigaa', 'belen deel', 'belen huvtsas', 'belen huwtsas', 'uldegdel'],

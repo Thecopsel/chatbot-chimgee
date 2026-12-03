@@ -42,3 +42,9 @@ test('nested per-colour and per-size inventory is preserved, including sold out 
  const p=catalogueData([{...products[0],variants:[],stock:{Үндсэн:{S:1,M:0,L:0}}}],url)[0];
  assert.match(p.text,/Үндсэн \/ S: 1 ширхэг/);assert.match(p.text,/Үндсэн \/ M: 0 ширхэг/);assert.doesNotMatch(p.text,/Нийт үлдэгдэл/);
 });
+
+test('static module constants and own data properties resolve without executing functions or guessing dynamic values',()=>{
+ const script=`const sizes=['S','M']; const inventory={MD5:{S:1,M:0}}; const p={sku:'MD5',name:'Дээл',price:420000,sizes,stock:inventory.MD5,material:['Торго']};`;
+ const p=catalogueData(script,url,{javascript:true}).find(p=>p.code==='MD5');
+ assert.match(p.text,/S: 1 ширхэг/);assert.match(p.text,/Размер: S, M/);assert.match(p.text,/Материал: Торго/);
+});

@@ -17,7 +17,7 @@ function product(obj,url){
  const stock=first(obj,['stock','stockQuantity','quantity','inventory']);
  const availability=first(obj,['availability'])||scalar(offer.availability);
  const sizes=list(obj.sizes||obj.availableSizes||obj.size),colors=list(obj.colors||obj.colours||obj.color);
- const description=first(obj,['description','details','about','summary']),material=first(obj,['material','fabric','composition']),care=first(obj,['care','careInstructions','care_instructions']);
+ const description=first(obj,['description','details','about','summary'])||list(obj.description),material=first(obj,['material','fabric','composition'])||list(obj.material),care=first(obj,['care','careInstructions','care_instructions'])||list(obj.care);
  if(!price&&!description&&!sizes&&!stock&&!availability)return null;
  let source=url;
  try{const candidate=new URL(obj.url||obj.href||'',url);if(['chimegee.mn','www.chimegee.mn'].includes(candidate.hostname)&&candidate.protocol==='https:'&&!candidate.username&&!candidate.password)source=candidate.href;}catch{}
@@ -35,7 +35,7 @@ function product(obj,url){
  for(const key of ['stock','inventory','stockBySize','stockByVariant','inventoryBySize','sizeStock','stocks','quantities'])stockMap(obj[key]);
  variants.push(...stockLines);
  const lines=[`${code.toUpperCase()} · ${name}`,price?`Үнэ: ${price} ${currency==='MNT'?'₮':currency}`:'',sizes?`Размер: ${sizes}`:'',colors?`Өнгө: ${colors}`:'',stock?`Нийт үлдэгдэл: ${stock} ширхэг`:'',availability?`Бэлэн байдал: ${availability.split('/').pop()}`:'',...new Set(variants),description,material?`Материал: ${material}`:'',care?`Арчилгаа: ${care}`:''].filter(Boolean);
- return {code:code.toUpperCase(),name,url:source,fields:Object.keys(obj).slice(0,40),text:lines.join('\n'),provisional:obj.demo===true||obj.isDemo===true||obj.provisional===true||/жишиг|баталгаажаагүй|\bdemo\b/i.test(description)};
+ return {code:code.toUpperCase(),name,url:source,fields:Object.keys(obj).slice(0,40),fieldTypes:['stock','material','description','care'].map(k=>k+':'+(obj[k]===null?'null':Array.isArray(obj[k])?'array':typeof obj[k])),text:lines.join('\n'),provisional:obj.demo===true||obj.isDemo===true||obj.provisional===true||/жишиг|баталгаажаагүй|\bdemo\b/i.test(description)};
 }
 export function catalogueData(source,url,{javascript=false}={}){
  const found=new Map();let visited=0;
@@ -43,10 +43,16 @@ export function catalogueData(source,url,{javascript=false}={}){
  if(!javascript){try{visit(typeof source==='string'?JSON.parse(source):source);}catch{}return [...found.values()];}
  try{
   const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'});
-  const literal=(node,depth=0)=>{if(!node||depth>16)return undefined;if(node.type==='Literal')return node.value;if(node.type==='UnaryExpression'&&node.operator==='-'&&typeof node.argument?.value==='number')return -node.argument.value;if(node.type==='ArrayExpression')return node.elements.slice(0,2000).map(n=>literal(n,depth+1));if(node.type==='ObjectExpression'){const obj=Object.create(null);for(const prop of node.properties){if(prop.type!=='Property'||prop.computed||prop.kind!=='init')continue;const key=prop.key.name??prop.key.value;if(['__proto__','constructor','prototype'].includes(key))continue;obj[key]=literal(prop.value,depth+1);}return obj;}return undefined;};
+  const bindings=new Map();
+  for(const statement of ast.body){const decl=statement.type==='ExportNamedDeclaration'?statement.declaration:statement;if(decl?.type==='VariableDeclaration')for(const d of decl.declarations)if(d.id.type==='Identifier')bindings.set(d.id.name,d.init);}
+  const resolving=new Set();let insideFunction=0;
+  const literal=(node,depth=0)=>{if(!node||depth>16)return undefined;if(node.type==='Literal')return node.value;
+   if(node.type==='Identifier'&&!insideFunction&&bindings.has(node.name)&&!resolving.has(node.name)){resolving.add(node.name);const v=literal(bindings.get(node.name),depth+1);resolving.delete(node.name);return v;}
+   if(node.type==='MemberExpression'&&!node.optional){const o=literal(node.object,depth+1),key=node.computed?literal(node.property,depth+1):node.property.name;return o&&typeof o==='object'&&typeof key==='string'&&!['__proto__','constructor','prototype'].includes(key)&&Object.hasOwn(o,key)?o[key]:undefined;}
+   if(node.type==='UnaryExpression'&&node.operator==='-'&&typeof node.argument?.value==='number')return -node.argument.value;if(node.type==='ArrayExpression')return node.elements.slice(0,2000).map(n=>literal(n,depth+1));if(node.type==='ObjectExpression'){const obj=Object.create(null);for(const prop of node.properties){if(prop.type!=='Property'||prop.computed||prop.kind!=='init')continue;const key=prop.key.name??prop.key.value;if(['__proto__','constructor','prototype'].includes(key))continue;obj[key]=literal(prop.value,depth+1);}return obj;}return undefined;};
   let nodes=0;const walk=node=>{if(!node||typeof node!=='object'||++nodes>250000)return;if(node.type==='ObjectExpression'){const p=product(literal(node),url);if(p){const prior=found.get(p.code);if(!prior||p.text.length>prior.text.length)found.set(p.code,p);}}
    if(node.type==='CallExpression'&&node.callee?.object?.name==='JSON'&&node.callee?.property?.name==='parse'&&typeof node.arguments?.[0]?.value==='string'){try{visit(JSON.parse(node.arguments[0].value));}catch{}}
-   for(const v of Object.values(node)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}};walk(ast);
+   const fn=/^(?:Function|ArrowFunction)/.test(node.type||'');if(fn)insideFunction++;for(const v of Object.values(node)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}if(fn)insideFunction--;};walk(ast);
  }catch{}
  return [...found.values()].slice(0,1000);
 }
@@ -73,8 +79,9 @@ export function productReply(message,history,docs){
  let wanted=/размер|razmer|size|hemjee|хэмжээ/i.test(message)?/^(Размер|[^:]+: \d+ ширхэг)/:/өнгө|ungu|ongo|color/i.test(message)?/^Өнгө/:/материал|material|fabric/i.test(message)?/^Материал/:/арчил|care/i.test(message)?/^Арчилгаа/:/үлдэгдэл|бэлэн|belen|uldegdel|stock/i.test(message)?/^(Нийт үлдэгдэл|Бэлэн байдал|[^:]+: \d+ ширхэг)/:/үнэ|une|hed|price/i.test(message)?/^Үнэ/:/^(Үнэ|Размер|Нийт үлдэгдэл|Бэлэн байдал)/;
  const details=lines.slice(1).filter(l=>wanted.test(l));
  const body=detailed?lines: [lines[0],...(details.length?details:['Энэ мэдээлэл сайтад тодорхой бичигдээгүй байна. Чимгээ · 9912 9016.'])];
- const detailOffered=!detailed&&lines.some(l=>!body.includes(l));
- return {mode:'local',responseVersion:8,kind:'website',topicId:`product:${code}`,suggestions:[],...(detailOffered?{detailOffered:true}:{}),reply:body.join('\n')+`\n${product.url}`+(detailOffered?'\nДэлгэрэнгүй мэдээлэл авах уу?':'')};
+ const missing=!detailed&&!details.length;
+ const detailOffered=!missing&&!detailed&&lines.some(l=>!body.includes(l));
+ return {mode:'local',responseVersion:8,kind:'website',topicId:`product:${code}`,suggestions:[],...(missing?{requestHandover:true}:{}),...(detailOffered?{detailOffered:true}:{}),reply:body.join('\n')+`\n${product.url}`+(detailOffered?'\nДэлгэрэнгүй мэдээлэл авах уу?':'')};
 }
 
 // Only public catalogue endpoints explicitly named by the storefront; no arbitrary fetch calls.

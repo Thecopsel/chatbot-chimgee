@@ -85,7 +85,7 @@ async function customerAnswer(message, history, env, messenger = false) {
 }
 export default {
   async scheduled(event, env, ctx) {
-    if (event.cron === '0 */12 * * *') {
+    if (event.cron === '0 * * * *') {
       const site = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
       ctx.waitUntil(site.fetch('https://internal/website-sync', { method: 'POST' }));
     } else {

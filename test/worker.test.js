@@ -226,13 +226,13 @@ test('read-only connection check is rate limited and does not request missing cr
   const limited = await worker.fetch(request('/connection-check'), { CHAT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
   assert.equal(limited.status, 429);
 });
-test('website refreshes every twelve hours independently of fifteen-minute Page refreshes', async () => {
+test('website refreshes hourly independently of fifteen-minute Page refreshes', async () => {
  const tasks=[],called=[];
  const env={MESSAGE_SESSIONS:{idFromName:name=>name,get:id=>({fetch:async(url,options)=>{called.push({id,url,options});return Response.json({state:'ready'});}})}};
  const ctx={waitUntil:task=>tasks.push(task)};
  await worker.scheduled({cron:'*/15 * * * *'},env,ctx);
  assert.deepEqual(called.map(x=>x.id),['page-post-library']);
- await worker.scheduled({cron:'0 */12 * * *'},env,ctx);
+ await worker.scheduled({cron:'0 * * * *'},env,ctx);
  await Promise.all(tasks);
  assert.deepEqual(called.map(x=>x.id),['page-post-library','website-library']);
  assert.deepEqual(called.map(x=>x.url),['https://internal/posts-sync','https://internal/website-sync']);

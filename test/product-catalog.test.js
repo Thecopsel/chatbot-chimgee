@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogueData,codesIn,pageProducts,productReply} from '../product-catalog.js';
+import {catalogueData,directProductUrl,codesIn,pageProducts,productReply} from '../product-catalog.js';
 import {WebsiteLibrary,websiteResult} from '../website.js';
 import {assistantTurn} from '../conversation.js';
 const url='https://chimegee.mn/?view=shop';
@@ -47,4 +47,33 @@ test('static module constants and own data properties resolve without executing 
  const script=`const sizes=['S','M']; const inventory={MD5:{S:1,M:0}}; const p={sku:'MD5',name:'Дээл',price:420000,sizes,stock:inventory.MD5,material:['Торго']};`;
  const p=catalogueData(script,url,{javascript:true}).find(p=>p.code==='MD5');
  assert.match(p.text,/S: 1 ширхэг/);assert.match(p.text,/Размер: S, M/);assert.match(p.text,/Материал: Торго/);
+});
+
+test('product replies link to the exact item and never substitute a homepage or another item',()=>{
+ const item={...products[0],url:'https://chimegee.mn/?view=shop&product=MD5'};
+ const p=catalogueData([item],url)[0];assert.equal(p.url,item.url);
+ assert.match(productReply('MD5 үнэ',[],[{...p,productCode:p.code}]).reply,/product=MD5/);
+ assert.equal(directProductUrl('https://chimegee.mn/',url,['MD5']),null);
+ assert.equal(directProductUrl('https://chimegee.mn/?view=shop',url,['MD5']),null);
+ assert.equal(directProductUrl('https://chimegee.mn/product/MD50',url,['MD5']),null);
+ assert.equal(directProductUrl('https://evil.test/MD5',url,['MD5']),null);
+ assert.doesNotMatch(productReply('MD5',[],docs).reply,/https:\/\/chimegee.mn\/\?view=shop/);
+});
+
+test('every code receives its own validated product URL and image, not a shared WD4 link',async()=>{
+ const {productLinkFromRules,productImage,catalogueLinkRules}=await import('../product-catalog.js');
+ const rules=catalogueLinkRules('params.get("product"); target.searchParams.set("product", item.id);');
+ for(const code of ['WD4','MD5','H1']){
+  const link=productLinkFromRules({id:code.toLowerCase(),code},rules);
+  assert.equal(link,`https://chimegee.mn/?product=${code.toLowerCase()}`);
+ }
+ assert.equal(productImage('/images/wd4.webp'),'https://chimegee.mn/images/wd4.webp');
+ assert.equal(productImage('http://127.0.0.1/x.jpg'),null);
+});
+
+test('storefront copy-link templates are used with each real product identifier',async()=>{
+ const {catalogueLinkRules,productLinkFromRules}=await import('../product-catalog.js');
+ const rules=catalogueLinkRules('const copy = (p) => `${window.location.origin}/?view=shop&product=${p.id}`;');
+ assert.equal(productLinkFromRules({id:'wd4',code:'WD4'},rules),'https://chimegee.mn/?view=shop&product=wd4');
+ assert.equal(productLinkFromRules({id:'md5',code:'MD5'},rules),'https://chimegee.mn/?view=shop&product=md5');
 });

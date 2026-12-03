@@ -90,6 +90,10 @@ form.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Алдаа гарлаа.');
     reply.textContent = data.reply;
+    if(data.imageUrl && /^https:\/\//.test(data.imageUrl)) {
+      const image=document.createElement('img');image.src=data.imageUrl;image.alt='Барааны зураг';image.loading='lazy';image.style.maxWidth='100%';image.style.maxHeight='360px';image.style.objectFit='contain';
+      if(data.productUrl && /^https:\/\/(?:www\.)?chimegee\.mn(?:\/|$)/.test(data.productUrl)){const link=document.createElement('a');link.href=data.productUrl;link.target='_blank';link.rel='noopener noreferrer';link.append(image);reply.after(link);}else reply.after(image);
+    }
     status.textContent = '● Мэдээллийн сан';
     showSuggestions(data.suggestions || ['Цэс']);
     history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply.slice(0, 4000), choices: data.suggestions || [], ...(data.topicId ? { topicId: data.topicId } : {}), ...(data.detailOffered ? {detailOffered:true} : {}), ...(data.flow ? {flow:data.flow} : {}) }].slice(-12);

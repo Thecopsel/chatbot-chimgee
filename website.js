@@ -1,4 +1,4 @@
-import { catalogueData, pageProducts, productReply, codesIn, catalogueEndpoints } from './product-catalog.js';
+import { catalogueData, pageProducts, productReply, codesIn, catalogueEndpoints, directProductUrl, catalogueLinkRules, productLinkFromRules } from './product-catalog.js';
 import { detailAccepted, sourceExcerpt } from './conversation.js';
 // Owner-authorized public site only. Never forward Meta credentials or execute website code.
 import { normalize } from './bot.js';
@@ -91,7 +91,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
   const last=history.findLast(x=>x.role==='assistant');
   const detailed=detailAccepted(message,history);
   const previous = (detailed || /^(?:ter|ene|delgerengui|une n(?:i)?|hemjee n(?:i)?|ongo n(?:i)?|material n(?:i)?)$/.test(query)) && last?.topicId?.startsWith('website:') ? last.topicId.slice(8) : null;
-  const hits=docs.map(doc=>{
+  const hits=docs.filter(doc=>!doc.productCode).map(doc=>{
     const title=normalize(doc.title),text=normalize(doc.text); const sourceWords=text.split(' ');
     const matches=words.filter(w=>text.includes(w) || (w.length>=4 && sourceWords.some(t=>t.length>=4 && (w.startsWith(t) || t.startsWith(w)))));
     const score=previous ? (doc.url===previous?100:0) : words.length && matches.length>=Math.ceil(words.length*.65) ? matches.length + words.filter(w=>title.includes(w)).length*2 : 0;
@@ -115,7 +115,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}
-  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',catalogueVersion:4,productCount:m.productCount||0,sampleProductCodes:m.sampleProductCodes||[],productFields:m.productFields||[],productFieldTypes:m.productFieldTypes||[],refreshIntervalHours:1,refreshMinute:0,timezone:'Asia/Ulaanbaatar',pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
+  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',catalogueVersion:5,productCount:m.productCount||0,sampleProductCodes:m.sampleProductCodes||[],linkedProductCount:m.linkedProductCount||0,productImageCount:m.productImageCount||0,linkRules:m.linkRules||[],productFields:m.productFields||[],productFieldTypes:m.productFieldTypes||[],refreshIntervalHours:1,refreshMinute:0,timezone:'Asia/Ulaanbaatar',pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
   sync(){if(!this.syncing)this.syncing=this.refresh().finally(()=>{this.syncing=null;});return this.syncing;}
   async refresh(){
     const old=await this.storage.get('site:meta')||{};
@@ -150,11 +150,13 @@ export class WebsiteLibrary {
         const page=parsePage(source.text,source.url);
         for(const link of page.links)enqueue(link);
         const products=[...page.products];
+        meta.linkRules=[...(meta.linkRules||[]),...catalogueLinkRules(source.text)].slice(0,5);
         if(!(meta.assetsSeen||[]).length) {
           const assets=page.scripts.map(src=>scriptUrl(src,source.url)).filter(Boolean).slice(0,3);
           meta.assetsSeen=assets;
           for(const asset of assets) {
             try { const data=await readPublic(asset,this.fetcher,true); if(data.status===200){
+              meta.linkRules=catalogueLinkRules(data.text);
               products.push(...catalogueData(data.text,source.url,{javascript:true}));
               for(const endpoint of catalogueEndpoints(data.text,source.url)) {
                 if((meta.apiSeen||[]).includes(endpoint))continue;
@@ -171,7 +173,7 @@ export class WebsiteLibrary {
           const key='site:doc:product:'+product.code;
           const prior=await this.storage.get(key);
           if(prior?.generation===generation && prior.text.length>product.text.length)continue;
-          await this.storage.put(key,{url:product.url,title:product.name,productCode:product.code,text:product.text,provisional:product.provisional,generation,checkedAt:new Date().toISOString()});
+          await this.storage.put(key,{url:product.url||productLinkFromRules(product,meta.linkRules)||page.links.map(link=>directProductUrl(link,source.url,[product.code,product.id])).find(Boolean)||null,imageUrl:product.imageUrl,productId:product.id,title:product.name,productCode:product.code,text:product.text,provisional:product.provisional,generation,checkedAt:new Date().toISOString()});
         }
         if(/just a moment|attention required|access denied/i.test(page.title)){meta.failed=(meta.failed||0)+1;continue;}
         if(!page.readable){meta.scriptOnly=(meta.scriptOnly||0)+1;continue;}
@@ -181,7 +183,7 @@ export class WebsiteLibrary {
       const records=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
       // Remove pages no longer discoverable only after a successful full crawl.
       if(!queue.length && !meta.failed && !meta.scriptOnly && seen.length<LIMIT){for(const[key,doc]of records)if(doc.generation!==generation){await this.storage.delete(key);records.delete(key);}}
-      meta={...meta,catalogueVersion:4,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,productCount:[...records.values()].filter(d=>d.productCode).length,sampleProductCodes:[...records.values()].filter(d=>d.productCode).slice(0,20).map(d=>d.productCode),lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
+      meta={...meta,catalogueVersion:5,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,linkedProductCount:[...records.values()].filter(d=>d.productCode&&d.url).length,productImageCount:[...records.values()].filter(d=>d.productCode&&d.imageUrl).length,productCount:[...records.values()].filter(d=>d.productCode).length,sampleProductCodes:[...records.values()].filter(d=>d.productCode).slice(0,20).map(d=>d.productCode),lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
     }catch{meta={...meta,state:'website_fetch_error'};}
     await this.storage.put('site:meta',meta);return this.status();
   }

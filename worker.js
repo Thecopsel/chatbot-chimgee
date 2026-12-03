@@ -1,3 +1,4 @@
+import { productCard } from './messenger-product.js';
 import { codesIn } from './product-catalog.js';
 import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerImageQuestion } from './image-assistance.js';
 import { OrderStore, handleOrderApi } from './orders.js';
@@ -189,7 +190,7 @@ export class MessengerSession {
     if (['/website-sync', '/website-status', '/website-search'].includes(new URL(request.url).pathname)) {
       if (new URL(request.url).pathname !== '/website-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('site:meta');
-        if ((!meta || meta.state !== 'ready' || meta.catalogueVersion !== 4) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
+        if ((!meta || meta.state !== 'ready' || meta.catalogueVersion !== 5) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
       }
       return this.website.fetch(request);
     }
@@ -230,13 +231,13 @@ export class MessengerSession {
     return json(200, { status: result.status });
   }
 
-  async send(id, text, suggestions) {
+  async send(id, text, suggestions, card = null) {
     const version = this.env.META_GRAPH_VERSION || 'v23.0';
     if (!/^v\d+\.\d+$/.test(version)) throw new Error('Invalid Graph version');
     const response = await this.fetcher(`https://graph.facebook.com/${version}/me/messages`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.env.META_PAGE_ACCESS_TOKEN}` },
       signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: { text } })
+      body: JSON.stringify({ recipient: { id }, messaging_type: 'RESPONSE', message: card || { text } })
     });
     if (!response.ok) {
       let detail;
@@ -333,11 +334,13 @@ export class MessengerSession {
         job.result.responseVersion = 8;
         await this.storage.put(key, job);
       }
+      const card=productCard(job.result);
       const chars = Array.from(job.result.reply);
       const chunks = [];
-      for (let i = 0; i < chars.length; i += 1900) chunks.push(chars.slice(i, i + 1900).join(''));
+      if(card)chunks.push(job.result.reply);
+      else for (let i = 0; i < chars.length; i += 1900) chunks.push(chars.slice(i, i + 1900).join(''));
       for (let i = job.sentChunks; i < chunks.length; i++) {
-        await this.send(job.event.sender.id, chunks[i], i === chunks.length - 1 ? job.result.suggestions : []);
+        await this.send(job.event.sender.id, chunks[i], i === chunks.length - 1 ? job.result.suggestions : [],card);
         job.sentChunks = i + 1;
         await this.storage.put(key, job);
       }

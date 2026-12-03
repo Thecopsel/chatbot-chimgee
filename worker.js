@@ -80,10 +80,13 @@ async function customerAnswer(message, history, env, messenger = false) {
 }
 export default {
   async scheduled(event, env, ctx) {
-    const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('page-post-library'));
-    ctx.waitUntil(stub.fetch('https://internal/posts-sync', { method: 'POST' }));
-    const site = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
-    ctx.waitUntil(site.fetch('https://internal/website-sync', { method: 'POST' }));
+    if (event.cron === '0 */12 * * *') {
+      const site = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
+      ctx.waitUntil(site.fetch('https://internal/website-sync', { method: 'POST' }));
+    } else {
+      const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('page-post-library'));
+      ctx.waitUntil(stub.fetch('https://internal/posts-sync', { method: 'POST' }));
+    }
   },
   async fetch(request, env) {
     const url = new URL(request.url);

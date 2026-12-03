@@ -109,7 +109,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}
-  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
+  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',refreshIntervalHours:12,refreshTimesUlaanbaatar:['08:00','20:00'],pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
   sync(){if(!this.syncing)this.syncing=this.refresh().finally(()=>{this.syncing=null;});return this.syncing;}
   async refresh(){
     const old=await this.storage.get('site:meta')||{};

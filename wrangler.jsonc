@@ -4,7 +4,7 @@
   "main": "worker-entry.js",
   "compatibility_date": "2026-11-30",
   "workers_dev": true,
-  "triggers": { "crons": ["*/15 * * * *"] },
+  "triggers": { "crons": ["*/15 * * * *", "0 */12 * * *"] },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
   "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 } },
   "vars": { "META_GRAPH_VERSION": "v23.0", "ORDER_ADMIN_KEY_HASH": "ae79a147ba3f79d140ef641febc0c5aa336c1c03dad7aa9adb0f1212d3bfb711" },

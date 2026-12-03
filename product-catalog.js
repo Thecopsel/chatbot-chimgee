@@ -17,13 +17,25 @@ function product(obj,url){
  const stock=first(obj,['stock','stockQuantity','quantity','inventory']);
  const availability=first(obj,['availability'])||scalar(offer.availability);
  const sizes=list(obj.sizes||obj.availableSizes||obj.size),colors=list(obj.colors||obj.colours||obj.color);
- const description=first(obj,['description','details','about']),material=first(obj,['material','fabric']),care=first(obj,['care','careInstructions']);
+ const description=first(obj,['description','details','about','summary']),material=first(obj,['material','fabric','composition']),care=first(obj,['care','careInstructions','care_instructions']);
  if(!price&&!description&&!sizes&&!stock&&!availability)return null;
  let source=url;
  try{const candidate=new URL(obj.url||obj.href||'',url);if(['chimegee.mn','www.chimegee.mn'].includes(candidate.hostname)&&candidate.protocol==='https:'&&!candidate.username&&!candidate.password)source=candidate.href;}catch{}
  const variants=Array.isArray(obj.variants)?obj.variants.slice(0,40).map(v=>{const label=[first(v,['size']),first(v,['color','colour'])].filter(Boolean).join(' / '),n=first(v,['stock','quantity','stockQuantity']);return label&&n?`${label}: ${n} ширхэг`:'';}).filter(Boolean):[];
- const lines=[`${code.toUpperCase()} · ${name}`,price?`Үнэ: ${price} ${currency==='MNT'?'₮':currency}`:'',sizes?`Размер: ${sizes}`:'',colors?`Өнгө: ${colors}`:'',stock?`Нийт үлдэгдэл: ${stock} ширхэг`:'',availability?`Бэлэн байдал: ${availability.split('/').pop()}`:'',...variants,description,material?`Материал: ${material}`:'',care?`Арчилгаа: ${care}`:''].filter(Boolean);
- return {code:code.toUpperCase(),name,url:source,text:lines.join('\n'),provisional:obj.demo===true||obj.isDemo===true||obj.provisional===true||/жишиг|баталгаажаагүй|\bdemo\b/i.test(description)};
+ const stockLines=[];
+ const stockMap=(value,path=[],depth=0)=>{
+  if(depth>4||!value||typeof value!=='object')return;
+  for(const [key,v]of Object.entries(value).slice(0,50)){
+   if(['__proto__','constructor','prototype'].includes(key))continue;
+   const label=[...path,key];
+   if((typeof v==='number'||typeof v==='string'&&/^\d+$/.test(v))&&Number(v)>=0&&Number.isInteger(Number(v)))stockLines.push(`${label.join(' / ')}: ${v} ширхэг`);
+   else if(v&&typeof v==='object')stockMap(v,label,depth+1);
+  }
+ };
+ for(const key of ['stock','inventory','stockBySize','stockByVariant','inventoryBySize','sizeStock','stocks','quantities'])stockMap(obj[key]);
+ variants.push(...stockLines);
+ const lines=[`${code.toUpperCase()} · ${name}`,price?`Үнэ: ${price} ${currency==='MNT'?'₮':currency}`:'',sizes?`Размер: ${sizes}`:'',colors?`Өнгө: ${colors}`:'',stock?`Нийт үлдэгдэл: ${stock} ширхэг`:'',availability?`Бэлэн байдал: ${availability.split('/').pop()}`:'',...new Set(variants),description,material?`Материал: ${material}`:'',care?`Арчилгаа: ${care}`:''].filter(Boolean);
+ return {code:code.toUpperCase(),name,url:source,fields:Object.keys(obj).slice(0,40),text:lines.join('\n'),provisional:obj.demo===true||obj.isDemo===true||obj.provisional===true||/жишиг|баталгаажаагүй|\bdemo\b/i.test(description)};
 }
 export function catalogueData(source,url,{javascript=false}={}){
  const found=new Map();let visited=0;

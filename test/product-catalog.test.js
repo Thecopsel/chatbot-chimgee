@@ -37,3 +37,8 @@ test('a page-wide demo note does not relabel individually supplied product facts
  assert.equal(catalogueData([{...products[0],isDemo:true}],url)[0].provisional,true);
  assert.equal(catalogueData([{...products[0],description:'Жишиг бүтээгдэхүүн'}],url)[0].provisional,true);
 });
+
+test('nested per-colour and per-size inventory is preserved, including sold out sizes',()=>{
+ const p=catalogueData([{...products[0],variants:[],stock:{Үндсэн:{S:1,M:0,L:0}}}],url)[0];
+ assert.match(p.text,/Үндсэн \/ S: 1 ширхэг/);assert.match(p.text,/Үндсэн \/ M: 0 ширхэг/);assert.doesNotMatch(p.text,/Нийт үлдэгдэл/);
+});

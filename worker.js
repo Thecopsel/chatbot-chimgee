@@ -1,3 +1,4 @@
+import { codesIn } from './product-catalog.js';
 import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerImageQuestion } from './image-assistance.js';
 import { OrderStore, handleOrderApi } from './orders.js';
 import { WebsiteLibrary, answerWithWebsite } from './website.js';
@@ -69,6 +70,10 @@ async function customerAnswer(message, history, env, messenger = false) {
   if (base.serviceAction && !messenger) {
     const {serviceAction, requestHandover, ...safe}=base;
     return {...safe,reply:'Хүсэлтийг бүртгүүлэх бол манай Page-ийн Messenger-ээр бичээрэй, эсвэл 9912 9016-д холбогдоорой. Одоогоор хүсэлт илгээгдээгүй.'};
+  }
+  if (codesIn(message).length || history.findLast(t=>t.role==='assistant')?.topicId?.startsWith('product:')) {
+    const product = await answerWithWebsite(message, history, base, env);
+    if (['website','website_unavailable'].includes(product.kind)) return freshReply(product,history);
   }
   if (['order_link','shopping_dialog','catalog_link','image_help'].includes(base.kind)) return base;
   if (base.kind==='request_flow' || base.kind==='shopping' && base.topicId==='sizes-1') return base;
@@ -184,7 +189,7 @@ export class MessengerSession {
     if (['/website-sync', '/website-status', '/website-search'].includes(new URL(request.url).pathname)) {
       if (new URL(request.url).pathname !== '/website-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('site:meta');
-        if ((!meta || meta.state !== 'ready') && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
+        if ((!meta || meta.state !== 'ready' || !meta.catalogueVersion) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
       }
       return this.website.fetch(request);
     }

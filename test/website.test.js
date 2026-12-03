@@ -19,7 +19,7 @@ test('crawler follows sitemap/links, respects robots, refreshes changed text and
   if(url.endsWith('/sitemap.xml'))return new Response('<urlset><url><loc>https://chimegee.mn/private</loc></url></urlset>',{headers:{'Content-Type':'application/xml'}});
   return new Response(html.replace('250000',price),{headers:{'Content-Type':'text/html'}});
  });
- const status=await lib.sync();assert.equal(status.state,'ready');assert.equal(status.pageCount,2);assert.equal(status.coverageComplete,false);assert.ok(!fetched.some(x=>x.endsWith('/private')));
+ const status=await lib.sync();assert.equal(status.state,'ready');assert.equal(status.pageCount,3);assert.equal(status.coverageComplete,false);assert.ok(!fetched.some(x=>x.endsWith('/private')));
  const first=await(await lib.fetch(new Request('https://internal/website-search',{method:'POST',body:JSON.stringify({message:'Хүннү торгон дээл үнэ'})}))).json();assert.equal(first.result.kind,'website');assert.match(first.result.reply,/250000/);
  const meta=await db.get('site:meta');await db.put('site:meta',{...meta,attemptAt:0});price='260000';await lib.sync();const doc=await db.get('site:doc:https://chimegee.mn/');assert.match(doc.text,/260000/);
 });

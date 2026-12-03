@@ -1,3 +1,4 @@
+import { catalogueData, pageProducts, productReply, codesIn, catalogueEndpoints } from './product-catalog.js';
 import { detailAccepted, sourceExcerpt } from './conversation.js';
 // Owner-authorized public site only. Never forward Meta credentials or execute website code.
 import { normalize } from './bot.js';
@@ -50,7 +51,7 @@ export function parsePage(html, url) {
   const main = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] || /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] || html;
   const text = clean(main.replace(/<(script|style|noscript|svg|nav|header|footer|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<\/(?:p|div|li|h[1-6]|section|article)>|<br\s*\/?\s*>/gi,'\n'));
   const combined = [...new Set([...structured,text].filter(Boolean))].join('\n\n').slice(0,32000);
-  return { title, text: combined, provisional: /жишиг|демо|demo|бодит[^.]{0,80}баталгаажаагүй/i.test(combined), links: [...new Set(links)], scripts, readable: combined.length >= 60, truncated: combined.length === 32000 };
+  return { products: pageProducts(html,url), title, text: combined, provisional: /жишиг|демо|demo|бодит[^.]{0,80}баталгаажаагүй/i.test(combined), links: [...new Set(links)], scripts, readable: combined.length >= 60, truncated: combined.length === 32000 };
 }
 function robotRules(text) {
   let active = false; const rules = [];
@@ -61,13 +62,17 @@ function robotRules(text) {
   }
   return rules;
 }
-async function readPublic(url, fetcher) {
-  let target = siteUrl(url);
+function scriptUrl(value,base) {
+ try {const u=new URL(value,base);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['chimegee.mn','www.chimegee.mn'].includes(u.hostname)&&/\.m?js$/.test(u.pathname)?u.href:null;}catch{return null;}
+}
+async function readPublic(url, fetcher, script = false) {
+  const validate = script ? scriptUrl : siteUrl;
+  let target = validate(url);
   if (!target) throw new Error('unsafe_url');
   for (let hop=0;hop<5;hop++) {
     const response = await fetcher(target, {redirect:'manual',headers:{'User-Agent':'ChimegeeStoreAssistant/1.0 (+https://chimegee.mn/)','Accept':'text/html,application/xml,text/xml,text/plain'},signal:AbortSignal.timeout(8000)});
     if ([301,302,303,307,308].includes(response.status)) {
-      target = siteUrl(response.headers.get('Location'),target);
+      target = validate(response.headers.get('Location'),target);
       if (!target) throw new Error('unsafe_redirect');
       continue;
     }
@@ -81,6 +86,7 @@ async function readPublic(url, fetcher) {
 }
 const ignore = new Set('site sait saitiin website web websait veebsait vebsait deer deerh tanai tanaih baina bna medeelel talaar une ni n ve be uu yu hed yamar ogooch heleech avah baina bolon'.split(' '));
 export function websiteResult(message, history, docs, lookupQuery = message) {
+  const coded=productReply(message,history,docs);if(coded)return coded;
   const query=normalize(lookupQuery); const words=query.split(' ').filter(w=>w.length>=3 && !ignore.has(w));
   const last=history.findLast(x=>x.role==='assistant');
   const detailed=detailAccepted(message,history);
@@ -109,7 +115,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}
-  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',refreshIntervalHours:12,refreshTimesUlaanbaatar:['08:00','20:00'],pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
+  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',catalogueVersion:1,productCount:m.productCount||0,sampleProductCodes:m.sampleProductCodes||[],refreshIntervalHours:12,refreshTimesUlaanbaatar:['08:00','20:00'],pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
   sync(){if(!this.syncing)this.syncing=this.refresh().finally(()=>{this.syncing=null;});return this.syncing;}
   async refresh(){
     const old=await this.storage.get('site:meta')||{};
@@ -117,7 +123,7 @@ export class WebsiteLibrary {
     let meta={...old,attemptAt:Date.now()};await this.storage.put('site:meta',meta);
     try {
       let queue=meta.queue||[],seen=meta.seen||[],generation=meta.generation||Date.now(),rules=meta.rules||[];
-      if (!queue.length) {queue=[ORIGIN+'/',ORIGIN+'/sitemap.xml'];seen=[];generation=Date.now();meta.failed=0;meta.scriptOnly=0;meta.complete=false;}
+      if (!queue.length) {queue=[ORIGIN+'/',ORIGIN+'/sitemap.xml'];seen=[];generation=Date.now();meta.failed=0;meta.scriptOnly=0;meta.complete=false;meta.assetsSeen=[];meta.apiSeen=[];}
       if(!meta.robotsAt || Date.now()-meta.robotsAt>3600000){
         const robots=await readPublic(ORIGIN+'/robots.txt',this.fetcher);
         if(robots.status===403)throw new Error('robots_forbidden');
@@ -125,7 +131,7 @@ export class WebsiteLibrary {
         meta.robotsAt=Date.now();
       }
       const enqueue=url=>{if(url && !seen.includes(url) && !queue.includes(url) && seen.length+queue.length<LIMIT)queue.push(url);};
-      for(let pass=0;pass<6 && queue.length;pass++){
+      for(let pass=0;pass<24 && queue.length;pass++){
         const url=queue.shift();if(seen.includes(url))continue;seen.push(url);
         if(rules.some(rule=>new URL(url).pathname.startsWith(rule.replace(/\*.*$/,'')))){meta.failed=(meta.failed||0)+1;continue;}
         let source;
@@ -143,6 +149,28 @@ export class WebsiteLibrary {
         if(!source.type.includes('html')){meta.failed=(meta.failed||0)+1;continue;}
         const page=parsePage(source.text,source.url);
         for(const link of page.links)enqueue(link);
+        const products=[...page.products];
+        if(!(meta.assetsSeen||[]).length) {
+          const assets=page.scripts.map(src=>scriptUrl(src,source.url)).filter(Boolean).slice(0,3);
+          meta.assetsSeen=assets;
+          for(const asset of assets) {
+            try { const data=await readPublic(asset,this.fetcher,true); if(data.status===200){
+              products.push(...catalogueData(data.text,source.url,{javascript:true}));
+              for(const endpoint of catalogueEndpoints(data.text,source.url)) {
+                if((meta.apiSeen||[]).includes(endpoint))continue;
+                meta.apiSeen=[...(meta.apiSeen||[]),endpoint];
+                if(rules.some(rule=>new URL(endpoint).pathname.startsWith(rule.replace(/\*.*$/,''))))continue;
+                try{const api=await readPublic(endpoint,this.fetcher);if(api.status===200)products.push(...catalogueData(api.text,source.url));}catch{}
+              }
+            } }catch{}
+          }
+        }
+        for(const product of products) {
+          const key='site:doc:product:'+product.code;
+          const prior=await this.storage.get(key);
+          if(prior?.generation===generation && prior.text.length>product.text.length)continue;
+          await this.storage.put(key,{url:product.url,title:product.name,productCode:product.code,text:product.text,provisional:page.provisional,generation,checkedAt:new Date().toISOString()});
+        }
         if(/just a moment|attention required|access denied/i.test(page.title)){meta.failed=(meta.failed||0)+1;continue;}
         if(!page.readable){meta.scriptOnly=(meta.scriptOnly||0)+1;continue;}
         if(page.truncated)meta.failed=(meta.failed||0)+1;
@@ -151,7 +179,7 @@ export class WebsiteLibrary {
       const records=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
       // Remove pages no longer discoverable only after a successful full crawl.
       if(!queue.length && !meta.failed && !meta.scriptOnly && seen.length<LIMIT){for(const[key,doc]of records)if(doc.generation!==generation){await this.storage.delete(key);records.delete(key);}}
-      meta={...meta,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
+      meta={...meta,catalogueVersion:1,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,productCount:[...records.values()].filter(d=>d.productCode).length,sampleProductCodes:[...records.values()].filter(d=>d.productCode).slice(0,20).map(d=>d.productCode),lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
     }catch{meta={...meta,state:'website_fetch_error'};}
     await this.storage.put('site:meta',meta);return this.status();
   }
@@ -168,7 +196,7 @@ export class WebsiteLibrary {
 export async function answerWithWebsite(message,history,result,env){
   const q=normalize(message),last=history.findLast(x=>x.role==='assistant');
   const explicit=/\b(?:sait|saitiin|site|website|websait|veebsait|vebsait|chimegee mn)\b/.test(q);
-  const eligible=['fallback','website','shopping'].includes(result.kind)||['shop-7','shop-8'].includes(result.topicId)||/^(?:styles|clothes|details|orders)-/.test(result.topicId||'')||last?.topicId?.startsWith('website:')||explicit;
+  const eligible=codesIn(message).length>0||last?.topicId?.startsWith('product:')||['fallback','website','shopping'].includes(result.kind)||['shop-7','shop-8'].includes(result.topicId)||/^(?:styles|clothes|details|orders)-/.test(result.topicId||'')||last?.topicId?.startsWith('website:')||explicit;
   if(!eligible||!env.MESSAGE_SESSIONS)return result;
   try{const stub=env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));const response=await stub.fetch('https://internal/website-search',{method:'POST',body:JSON.stringify({message,lookupQuery:result.catalogQuery || message,history})});const data=await response.json();if(data.result)return data.result;}catch{/* A website failure must not stop a customer reply. */}
   if(explicit && result.topicId!=='shop-5')return {...result,kind:'website_unavailable',suggestions:[],reply:'Сайтаас тохирох мэдээлэл олдсонгүй. Загварын нэр эсвэл кодыг бичээрэй. https://chimegee.mn/'};

@@ -1,3 +1,4 @@
+import { codesIn } from './product-catalog.js';
 // Match known media references and exact product codes; do not pretend to understand pixels.
 import { normalize } from './bot.js';
 export const IMAGE_TTL = 30 * 60 * 1000;
@@ -19,11 +20,7 @@ export function messageImage(message,at=Date.now()) {
  if(!images.length)return null;
  return {at,references:[...new Set(images.map(item=>mediaReference(item.payload?.url)).filter(Boolean))].slice(0,10)};
 }
-export function productCodes(text) {
- const codes=[...text.matchAll(/(?:^|[^\p{L}\p{N}])([A-Z]{1,4}[-_]\d{1,8})(?![\p{L}\p{N}])/giu)].map(x=>x[1].toUpperCase());
- for(const match of text.matchAll(/(?:^|\s)(?:код|sku|code)\s*[:#-]?\s*([A-Za-z0-9_-]{2,24})/giu))codes.push(match[1].toUpperCase());
- return [...new Set(codes)].slice(0,5);
-}
+export function productCodes(text) { return codesIn(text); }
 export function refersToImage(message) {
  const q=normalize(message);
  return /\b(?:ene\w*|ter\w*|zurag\w*|zurg\w*)\b/.test(q) || q.split(' ').length<=6 && /une|uniin|unetei|belen|uldegdel|razmer|hemje|material|ongo|ungu|price|size|stock/.test(q);

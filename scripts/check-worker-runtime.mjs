@@ -137,7 +137,7 @@ try {
   assert.match(sent[3].message.text,/view=shop/);
   assert.deepEqual(Object.keys(sent[3].message),['text']);
   await incoming('first-address', 'Hayg', '456');
-  await waitForCount(5);assert.match(sent[4].message.text,/^Сайн байна уу! 😊/);assert.match(sent[4].message.text,/311 тоот/);assert.doesNotMatch(sent[4].message.text,/Би Чимгээ|Яг аль/);
+  await waitForCount(5);assert.match(sent[4].message.text,/^Сайн байна уу\? 👋 CHIMEG FASHION/);assert.match(sent[4].message.text,/311 тоот/);assert.doesNotMatch(sent[4].message.text,/Би Чимгээ|Яг аль/);
   await incoming('second-phone', 'utas', '456');await waitForCount(6);assert.doesNotMatch(sent[5].message.text,/Сайн байна уу|Би Чимгээ/);
   await incoming('customer-photo',undefined,'789',[{type:'image',payload:{url:'https://scontent.test.fbcdn.net/987654_112233_445566_n.jpg?private=test'}}]);
   await incoming('photo-price','Une','789');await waitForCount(7);assert.match(sent[6].message.text,/ажилтан|Чимгээ/);assert.match(sent[6].message.text,/^Сайн байна уу/);assert.doesNotMatch(sent[6].message.text,/кодыг|Цэс|унших боломжгүй/);

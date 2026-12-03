@@ -13,7 +13,7 @@ function makeSession(db,sent,handovers){return new MessengerSession({storage:db}
 test('the first arbitrary question gets a brief greeting plus its direct answer in one message; greeting survives context expiry',async t=>{
  let now=1800000000000;t.mock.method(Date,'now',()=>now);const db=storage(),sent=[],session=makeSession(db,sent,[]);
  await enqueue(session,{sender:{id:'123'},message:{mid:'a',text:'Hayg'}});await session.alarm();
- assert.equal(sent.length,1);assert.match(sent[0].message.text,/^Сайн байна уу! 😊 .*311 тоот/s);assert.doesNotMatch(sent[0].message.text,/Би Чимгээ|тодруулаарай|Яг аль/);
+ assert.equal(sent.length,1);assert.match(sent[0].message.text,/^Сайн байна уу\? 👋 CHIMEG FASHION.*311 тоот/s);assert.doesNotMatch(sent[0].message.text,/Би Чимгээ|тодруулаарай|Яг аль/);
  now+=31*60*1000;await enqueue(session,{sender:{id:'123'},message:{mid:'b',text:'utas'}});await session.alarm();assert.equal(sent.length,2);assert.doesNotMatch(sent[1].message.text,/Сайн байна уу|Би Чимгээ/);assert.match(sent[1].message.text,/9912 9016/);
  for(const q of ['Hayg','Hyg','Хаяг','Үнэ','зураг үзье','захиалга өгөх']){const reply=openingTurn(answer(q),[]);assert.match(reply.reply,/^Сайн байна уу/);assert.ok(reply.reply.length<1900);assert.doesNotMatch(reply.reply,/Би Чимгээ/);}
 });
@@ -43,4 +43,13 @@ test('media matching uses stable known references; price is read only from a ver
  const response=await answerImageQuestion('Une',[],{references:[ref]},e);assert.equal(response.kind,'image_answer');assert.match(response.reply,/250000/);assert.doesNotMatch(response.reply,/999999/);
  e.MESSAGE_SESSIONS.get=()=>({fetch:async()=>Response.json({result:{kind:'website',reply:'Баталгаажаагүй жишиг H-12 250000₮'}})});
  const fallback=await answerImageQuestion('H-12 үнэ',[],{references:[]},e);assert.equal(fallback.requestHandover,true);assert.doesNotMatch(fallback.reply,/250000/);
+});
+
+test('a first model-price question follows the requested welcome immediately, without an offer-of-help question',()=>{
+ const result=openingTurn(answer('wdd zagwar hed we'),[]);
+ assert.equal(result.topicId,'shop-7');
+ assert.match(result.reply,/^Сайн байна уу\? 👋 CHIMEG FASHION-д тавтай морилно уу\. 🇲🇳✨ /);
+ assert.doesNotMatch(result.reply,/Танд.*туслах|онцгой мөч|Жаахан тодруулаарай/);
+ assert.ok(result.reply.length<250);
+ assert.equal(openingTurn(answer('sain uu'),[]).reply,'Сайн байна уу? 👋 CHIMEG FASHION-д тавтай морилно уу. 🇲🇳✨');
 });

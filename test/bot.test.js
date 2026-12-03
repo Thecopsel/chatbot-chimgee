@@ -139,7 +139,7 @@ test('staff routing asks the reason and uses context without inventing employee 
 test('Messenger first substantive response greets briefly and answers in one text', async () => {
  const { openingTurn } = await import('../conversation.js');
  const result = openingTurn(answer('хаяг'), []);
- assert.match(result.reply,/^Сайн байна уу!/); assert.match(result.reply,/311 тоот/); assert.doesNotMatch(result.reply,/Би Чимгээ|ухаалаг туслах/);
+ assert.match(result.reply,/^Сайн байна уу\? 👋 CHIMEG FASHION/); assert.match(result.reply,/311 тоот/); assert.doesNotMatch(result.reply,/Би Чимгээ|ухаалаг туслах/);
  const next = openingTurn(answer('утас'), [assistantTurn(result)]);
  assert.doesNotMatch(next.reply,/ухаалаг туслах/);
 });

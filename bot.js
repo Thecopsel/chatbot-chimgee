@@ -210,7 +210,7 @@ function baseAnswer(message, history = []) {
   }
   const commerceIntents = [
     [/^(?=.*\b(?:hurgelt|hurgeltiin|hurgelttei|hurguuleh|delivery)\b)(?=.*\b(?:une|uniin|unetei|price)\b)/, 'orders-4'],
-    [/\b(?:une|uniin|unetei|price)\b/, 'shop-7'],
+    [/\b(?:une|uniin|unetei|price)\b|\b(?:zagvar|zagwar|deel|deeliin)\b.*\b(?:hed|heden)\b/, 'shop-7'],
     [/\b(?:belen|uldegdel|stock)\b/, 'shop-8'],
     [/\b(?:utas|phone)\b(?!.*(?:zai|battery))/, 'shop-2'],
     [/\b(?:hayag|hayg|hyg|hyag|bairshil|location|address)\b(?!.*(?:facebook|sergee|hacked))/, 'shop-3'],

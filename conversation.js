@@ -34,8 +34,11 @@ export function historyFrom(value) {
 
 // One brief greeting, joined to the actual first answer; never a separate welcome send.
 export function openingTurn(result, history, alreadyGreeted = false) {
-  if (alreadyGreeted || history.some(turn => turn.role === 'assistant') || /^(?:Сайн(?: байна)? уу|Сайн байна[.!]|Тавтай морил)/i.test(result.reply)) return result;
-  return { ...result, reply: `Сайн байна уу! 😊 ${result.reply}` };
+  if (alreadyGreeted || history.some(turn => turn.role === 'assistant')) return result;
+  const greeting = 'Сайн байна уу? 👋 CHIMEG FASHION-д тавтай морилно уу. 🇲🇳✨';
+  if (result.kind === 'greeting') return { ...result, reply: greeting };
+  const reply = result.reply.replace(/^Сайн(?: байна)? уу[!.?\s😊🌿]*/i, '').trim();
+  return { ...result, reply: `${greeting} ${reply}` };
 }
 
 export function detailAccepted(message, history) {
@@ -58,6 +61,7 @@ export function replySignature(value) {
   const prefix=oldWrappers.find(x=>text.toLowerCase().startsWith(x.toLowerCase()));
   if(!prefix)break;text=text.slice(prefix.length).trim();
  }
+ text=text.replace(/^Сайн байна уу\? 👋 CHIMEG FASHION-д тавтай морилно уу\. 🇲🇳✨\s*/i,'');
  text=text.replace(/^Сайн(?: байна)? уу[!.?\s😊🌿]*/i,'');
  text=text.replace(/Дэлгэрэнгүй тайлбарлах уу\??\s*$/i,'');
  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();

@@ -190,7 +190,7 @@ export class MessengerSession {
     if (['/website-sync', '/website-status', '/website-search'].includes(new URL(request.url).pathname)) {
       if (new URL(request.url).pathname !== '/website-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('site:meta');
-        if ((!meta || meta.state !== 'ready' || meta.catalogueVersion !== 6) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
+        if ((!meta || meta.state !== 'ready' || meta.catalogueVersion !== 7) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
       }
       return this.website.fetch(request);
     }

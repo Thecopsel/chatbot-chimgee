@@ -84,3 +84,10 @@ test('product view helpers and setters preserve the real id; collection routes a
  const rules=catalogueLinkRules(source);assert.ok(rules.every(r=>!r.template?.includes('collection')));
  assert.equal(productLinkFromRules({id:'item-wd4',code:'WD4'},rules),'https://chimegee.mn/?view=product&id=item-wd4');
 });
+
+test('inline storefront scripts provide real product link templates during a crawl',async()=>{
+ const map=new Map(),db={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v),delete:async k=>map.delete(k),list:async({prefix})=>new Map([...map].filter(([k])=>k.startsWith(prefix)))};
+ const html='<main><p>Манай дэлгүүрийн барааны мэдээлэл ба бүх загварууд.</p></main><script type="application/json">'+JSON.stringify([{...products[0],id:'item-md5',image:'/media/md5.png'}])+'</script><script>function link(view,id){return `/?view=${view}&id=${id}`} link("product",p.id);</script>';
+ const lib=new WebsiteLibrary(db,async target=>target.endsWith('robots.txt')?new Response(''):target.endsWith('sitemap.xml')?new Response('',{status:404}):new Response(html,{headers:{'Content-Type':'text/html'}}));
+ await lib.sync();const doc=await db.get('site:doc:product:MD5');assert.equal(doc.url,'https://chimegee.mn/?view=product&id=item-md5');assert.equal(doc.imageUrl,'https://chimegee.mn/media/md5.png');
+});

@@ -115,7 +115,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}
-  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',catalogueVersion:6,productCount:m.productCount||0,sampleProductCodes:m.sampleProductCodes||[],linkedProductCount:m.linkedProductCount||0,productImageCount:m.productImageCount||0,linkRules:m.linkRules||[],routeKeys:m.routeKeys||[],productFields:m.productFields||[],productFieldTypes:m.productFieldTypes||[],refreshIntervalHours:1,refreshMinute:0,timezone:'Asia/Ulaanbaatar',pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
+  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',catalogueVersion:7,productCount:m.productCount||0,sampleProductCodes:m.sampleProductCodes||[],linkedProductCount:m.linkedProductCount||0,productImageCount:m.productImageCount||0,linkRules:m.linkRules||[],routeKeys:m.routeKeys||[],productFields:m.productFields||[],productFieldTypes:m.productFieldTypes||[],refreshIntervalHours:1,refreshMinute:0,timezone:'Asia/Ulaanbaatar',pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
   sync(){if(!this.syncing)this.syncing=this.refresh().finally(()=>{this.syncing=null;});return this.syncing;}
   async refresh(){
     const old=await this.storage.get('site:meta')||{};
@@ -151,7 +151,9 @@ export class WebsiteLibrary {
         for(const link of page.links)enqueue(link);
         const products=[...page.products];
         meta.routeKeys=[...new Set([...(meta.routeKeys||[]),...[...source.text.matchAll(/\.(?:get|set)\(\s*["']([A-Za-z_]{1,30})["']/g)].map(m=>m[1])])].slice(0,40);
-        meta.linkRules=[...(meta.linkRules||[]),...catalogueLinkRules(source.text)].slice(0,5);
+        for(const script of source.text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+          if(!/\bsrc\s*=|application\/(?:ld\+)?json/i.test(script[1]))meta.linkRules=[...catalogueLinkRules(script[2]),...(meta.linkRules||[])].slice(0,5);
+        }
         if(!(meta.assetsSeen||[]).length) {
           const assets=page.scripts.map(src=>scriptUrl(src,source.url)).filter(Boolean).slice(0,3);
           meta.assetsSeen=assets;
@@ -185,7 +187,7 @@ export class WebsiteLibrary {
       const records=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
       // Remove pages no longer discoverable only after a successful full crawl.
       if(!queue.length && !meta.failed && !meta.scriptOnly && seen.length<LIMIT){for(const[key,doc]of records)if(doc.generation!==generation){await this.storage.delete(key);records.delete(key);}}
-      meta={...meta,catalogueVersion:6,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,linkedProductCount:[...records.values()].filter(d=>d.productCode&&d.url).length,productImageCount:[...records.values()].filter(d=>d.productCode&&d.imageUrl).length,productCount:[...records.values()].filter(d=>d.productCode).length,sampleProductCodes:[...records.values()].filter(d=>d.productCode).slice(0,20).map(d=>d.productCode),lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
+      meta={...meta,catalogueVersion:7,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,linkedProductCount:[...records.values()].filter(d=>d.productCode&&d.url).length,productImageCount:[...records.values()].filter(d=>d.productCode&&d.imageUrl).length,productCount:[...records.values()].filter(d=>d.productCode).length,sampleProductCodes:[...records.values()].filter(d=>d.productCode).slice(0,20).map(d=>d.productCode),lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
     }catch{meta={...meta,state:'website_fetch_error'};}
     await this.storage.put('site:meta',meta);return this.status();
   }

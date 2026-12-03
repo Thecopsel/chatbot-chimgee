@@ -31,3 +31,9 @@ test('same-domain script ingestion refreshes facts and never follows foreign scr
  const query=()=>lib.fetch(new Request('https://internal/website-search',{method:'POST',body:JSON.stringify({message:'MD5 үнэ'})})).then(r=>r.json());assert.match((await query()).result.reply,/420000/);
  await db.put('site:meta',{...await db.get('site:meta'),attemptAt:0});price=430000;await lib.sync();assert.match((await query()).result.reply,/430000/);
 });
+
+test('a page-wide demo note does not relabel individually supplied product facts; product-specific demo flags do',()=>{
+ assert.equal(catalogueData([products[0]],url)[0].provisional,false);
+ assert.equal(catalogueData([{...products[0],isDemo:true}],url)[0].provisional,true);
+ assert.equal(catalogueData([{...products[0],description:'Жишиг бүтээгдэхүүн'}],url)[0].provisional,true);
+});

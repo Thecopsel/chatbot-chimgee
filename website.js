@@ -115,7 +115,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}
-  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',catalogueVersion:1,productCount:m.productCount||0,sampleProductCodes:m.sampleProductCodes||[],refreshIntervalHours:12,refreshTimesUlaanbaatar:['08:00','20:00'],pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
+  async status(){const m=await this.storage.get('site:meta')||{};return {state:m.state||'not_synced',catalogueVersion:2,productCount:m.productCount||0,sampleProductCodes:m.sampleProductCodes||[],refreshIntervalHours:12,refreshTimesUlaanbaatar:['08:00','20:00'],pageCount:m.count||0,pendingPageCount:m.queue?.length||0,lastSync:m.lastSync||null,coverageComplete:m.complete===true,failedPageCount:m.failed||0,scriptOnlyPageCount:m.scriptOnly||0,imagesRead:false, ...(m.httpStatus?{httpStatus:m.httpStatus}:{}),sampleSources:m.sampleSources||[]};}
   sync(){if(!this.syncing)this.syncing=this.refresh().finally(()=>{this.syncing=null;});return this.syncing;}
   async refresh(){
     const old=await this.storage.get('site:meta')||{};
@@ -169,7 +169,7 @@ export class WebsiteLibrary {
           const key='site:doc:product:'+product.code;
           const prior=await this.storage.get(key);
           if(prior?.generation===generation && prior.text.length>product.text.length)continue;
-          await this.storage.put(key,{url:product.url,title:product.name,productCode:product.code,text:product.text,provisional:page.provisional,generation,checkedAt:new Date().toISOString()});
+          await this.storage.put(key,{url:product.url,title:product.name,productCode:product.code,text:product.text,provisional:product.provisional,generation,checkedAt:new Date().toISOString()});
         }
         if(/just a moment|attention required|access denied/i.test(page.title)){meta.failed=(meta.failed||0)+1;continue;}
         if(!page.readable){meta.scriptOnly=(meta.scriptOnly||0)+1;continue;}
@@ -179,7 +179,7 @@ export class WebsiteLibrary {
       const records=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
       // Remove pages no longer discoverable only after a successful full crawl.
       if(!queue.length && !meta.failed && !meta.scriptOnly && seen.length<LIMIT){for(const[key,doc]of records)if(doc.generation!==generation){await this.storage.delete(key);records.delete(key);}}
-      meta={...meta,catalogueVersion:1,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,productCount:[...records.values()].filter(d=>d.productCode).length,sampleProductCodes:[...records.values()].filter(d=>d.productCode).slice(0,20).map(d=>d.productCode),lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
+      meta={...meta,catalogueVersion:2,queue,seen,generation,rules,state:records.size?'ready':'no_readable_pages',count:records.size,productCount:[...records.values()].filter(d=>d.productCode).length,sampleProductCodes:[...records.values()].filter(d=>d.productCode).slice(0,20).map(d=>d.productCode),lastSync:new Date().toISOString(),complete:!queue.length&&!meta.failed&&!meta.scriptOnly&&seen.length<LIMIT,sampleSources:[...records.values()].slice(0,8).map(d=>({title:d.title,url:d.url}))};
     }catch{meta={...meta,state:'website_fetch_error'};}
     await this.storage.put('site:meta',meta);return this.status();
   }

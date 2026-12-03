@@ -23,7 +23,7 @@ function product(obj,url){
  try{const candidate=new URL(obj.url||obj.href||'',url);if(['chimegee.mn','www.chimegee.mn'].includes(candidate.hostname)&&candidate.protocol==='https:'&&!candidate.username&&!candidate.password)source=candidate.href;}catch{}
  const variants=Array.isArray(obj.variants)?obj.variants.slice(0,40).map(v=>{const label=[first(v,['size']),first(v,['color','colour'])].filter(Boolean).join(' / '),n=first(v,['stock','quantity','stockQuantity']);return label&&n?`${label}: ${n} ширхэг`:'';}).filter(Boolean):[];
  const lines=[`${code.toUpperCase()} · ${name}`,price?`Үнэ: ${price} ${currency==='MNT'?'₮':currency}`:'',sizes?`Размер: ${sizes}`:'',colors?`Өнгө: ${colors}`:'',stock?`Нийт үлдэгдэл: ${stock} ширхэг`:'',availability?`Бэлэн байдал: ${availability.split('/').pop()}`:'',...variants,description,material?`Материал: ${material}`:'',care?`Арчилгаа: ${care}`:''].filter(Boolean);
- return {code:code.toUpperCase(),name,url:source,text:lines.join('\n')};
+ return {code:code.toUpperCase(),name,url:source,text:lines.join('\n'),provisional:obj.demo===true||obj.isDemo===true||obj.provisional===true||/жишиг|баталгаажаагүй|\bdemo\b/i.test(description)};
 }
 export function catalogueData(source,url,{javascript=false}={}){
  const found=new Map();let visited=0;

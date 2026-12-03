@@ -113,24 +113,41 @@ export function productImage(value,base='https://chimegee.mn/') {
 // Infer only URL patterns that are actually written/read by the public storefront code.
 export function catalogueLinkRules(source) {
  const rules=[];
- for(const m of source.matchAll(/\.set\(\s*["'](product|productId|product_id|sku|item|pid|p)["']\s*,\s*[\w$]+\.(id|sku|code)\s*\)/g)) {
+ for(const m of source.matchAll(/\.set\(\s*["'](product|productId|product_id|sku|item|pid|p|id)["']\s*,\s*[\w$]+\.(id|sku|code)\s*\)/g)) {
   const key=m[1],read=new RegExp('\\.get\\(\\s*["\\\']'+key+'["\\\']\\s*\\)');
-  if(read.test(source))rules.push({parameter:key,field:m[2]});
+  if(key==='id'){const context=source.slice(Math.max(0,m.index-200),m.index+200),view=/\.set\(\s*["']view["']\s*,\s*["'](product|item)["']/.exec(context)?.[1];if(view)rules.push({parameter:key,field:m[2],view});}
+  else rules.push({parameter:key,field:m[2]});
  }
  for(const m of source.matchAll(/["'`]((?:https:\/\/(?:www\.)?chimegee\.mn)?\/?\?[^"'`\s]{0,120}(?:product|productId|product_id|sku|item|pid|p)=)["'`]\s*\+\s*(?:encodeURIComponent\(\s*)?[\w$]+\.(id|sku|code)/g))rules.push({prefix:m[1],field:m[2]});
  try {
   const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'});
-  const build=node=>{
-   if(!node)return null;
+  const functions=new Map(),duplicateNames=new Set();let collected=0;
+  const register=(name,fn)=>{if(!name)return;if(functions.has(name)){duplicateNames.add(name);functions.delete(name);}else if(!duplicateNames.has(name))functions.set(name,fn);};
+  const collect=node=>{if(!node||typeof node!=='object'||++collected>250000)return;if(node.type==='FunctionDeclaration')register(node.id?.name,node);if(node.type==='VariableDeclarator'&&node.id.type==='Identifier'&&['ArrowFunctionExpression','FunctionExpression'].includes(node.init?.type))register(node.id.name,node.init);for(const v of Object.values(node)){if(Array.isArray(v))v.forEach(collect);else if(v&&typeof v==='object')collect(v);}};collect(ast);
+  let buildDepth=0;
+  const build=(node,scope={})=>{
+   if(!node||buildDepth>12)return null;
+   if(node.type==='Identifier')return scope[node.name]??(['id','productId','product_id'].includes(node.name)?'__ITEM_ID__':['sku','code'].includes(node.name)?'__ITEM_SKU__':null);
    if(node.type==='Literal'&&typeof node.value==='string')return node.value;
-   if(node.type==='MemberExpression'&&!node.computed){if(['id','sku','code'].includes(node.property.name))return '__ITEM_'+node.property.name.toUpperCase()+'__';if(node.property.name==='origin'&&/^(?:window\.)?location$/.test(source.slice(node.object.start,node.object.end)))return 'https://chimegee.mn';}
-   if(node.type==='CallExpression'&&node.callee?.name==='encodeURIComponent')return build(node.arguments[0]);
-   if(node.type==='TemplateLiteral'){let value='';for(let i=0;i<node.quasis.length;i++){value+=node.quasis[i].value.cooked;if(i<node.expressions.length){const part=build(node.expressions[i]);if(part===null)return null;value+=part;}}return value;}
-   if(node.type==='BinaryExpression'&&node.operator==='+'){const a=build(node.left),b=build(node.right);return a===null||b===null?null:a+b;}
+   if(node.type==='MemberExpression'&&!node.computed){if(['id','sku','code'].includes(node.property.name))return '__ITEM_'+node.property.name.toUpperCase()+'__';if(['origin','pathname','href'].includes(node.property.name)&&/^(?:window\.)?location$/.test(source.slice(node.object.start,node.object.end)))return node.property.name==='origin'?'https://chimegee.mn':node.property.name==='pathname'?'/':'https://chimegee.mn/';}
+   if(node.type==='NewExpression'&&node.callee?.name==='URLSearchParams'&&node.arguments[0]?.type==='ObjectExpression'){
+    const params=new URLSearchParams();for(const p of node.arguments[0].properties){if(p.type!=='Property'||p.computed)return null;const key=p.key.name??p.key.value,value=build(p.value,scope);if(value===null)return null;params.set(key,value);}return params.toString();
+   }
+   if(node.type==='NewExpression'&&node.callee?.name==='URL'){const value=build(node.arguments[0],scope),base=node.arguments[1]?build(node.arguments[1],scope):'https://chimegee.mn/';if(value===null||base===null)return null;try{return new URL(value,base).href;}catch{return null;}}
+   if(node.type==='MemberExpression'&&node.property?.name==='href')return build(node.object,scope);
+   if(node.type==='CallExpression'&&node.callee?.type==='MemberExpression'&&node.callee.property?.name==='toString'&&node.callee.object?.type==='NewExpression')return build(node.callee.object,scope);
+   if(node.type==='CallExpression'&&node.callee?.name==='encodeURIComponent')return build(node.arguments[0],scope);
+   if(node.type==='TemplateLiteral'){let value='';for(let i=0;i<node.quasis.length;i++){value+=node.quasis[i].value.cooked;if(i<node.expressions.length){const part=build(node.expressions[i],scope);if(part===null)return null;value+=part;}}return value;}
+   if(node.type==='BinaryExpression'&&node.operator==='+'){const a=build(node.left,scope),b=build(node.right,scope);return a===null||b===null?null:a+b;}
+   if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&functions.has(node.callee.name)) {
+    const fn=functions.get(node.callee.name),bound={};for(let i=0;i<fn.params.length;i++){if(fn.params[i].type!=='Identifier')return null;bound[fn.params[i].name]=build(node.arguments[i],scope);}
+    let expression=fn.body.type==='BlockStatement'?fn.body.body.find(s=>s.type==='ReturnStatement')?.argument:fn.body;
+    buildDepth++;const value=build(expression,bound);buildDepth--;return value;
+   }
    return null;
   };
   let count=0;const walk=node=>{if(!node||typeof node!=='object'||++count>250000)return;
-   if(['TemplateLiteral','BinaryExpression'].includes(node.type)){const value=build(node),matches=value?.match(/__ITEM_(ID|SKU|CODE)__/g)||[];if(matches.length===1&&/(?:product|item|sku|pid|[?&]p=)/i.test(value)){try{const u=new URL(value,'https://chimegee.mn/');if(u.hostname==='chimegee.mn'||u.hostname==='www.chimegee.mn')rules.unshift({template:u.href,field:matches[0].slice(7,-2).toLowerCase()});}catch{}}}
+   if(['TemplateLiteral','BinaryExpression','CallExpression'].includes(node.type)){const value=build(node),matches=value?.match(/__ITEM_(ID|SKU|CODE)__/g)||[];if(matches.length===1&&/(?:product|item|sku|pid|[?&]p=)/i.test(value.replace(/__ITEM_(?:ID|SKU|CODE)__/g,''))){try{const u=new URL(value,'https://chimegee.mn/');if(u.hostname==='chimegee.mn'||u.hostname==='www.chimegee.mn')rules.unshift({template:u.href,field:matches[0].slice(7,-2).toLowerCase()});}catch{}}}
    for(const value of Object.values(node)){if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);}};walk(ast);
  }catch{}
  return rules.slice(0,5);
@@ -139,7 +156,7 @@ export function productLinkFromRules(product,rules) {
  for(const rule of rules||[]) {
   const value=rule.field==='id'?product.id:product.code;
   if(!value)continue;
-  try{const u=rule.template?new URL(rule.template.replace(/__ITEM_(?:ID|SKU|CODE)__/g,encodeURIComponent(value))):rule.prefix?new URL(rule.prefix+encodeURIComponent(value),'https://chimegee.mn/'):new URL('https://chimegee.mn/');if(rule.parameter)u.searchParams.set(rule.parameter,value);const link=directProductUrl(u.href,u.href,[value]);if(link)return link;}catch{}
+  try{const u=rule.template?new URL(rule.template.replace(/__ITEM_(?:ID|SKU|CODE)__/g,encodeURIComponent(value))):rule.prefix?new URL(rule.prefix+encodeURIComponent(value),'https://chimegee.mn/'):new URL('https://chimegee.mn/');if(rule.view)u.searchParams.set('view',rule.view);if(rule.parameter)u.searchParams.set(rule.parameter,value);const link=directProductUrl(u.href,u.href,[value]);if(link)return link;}catch{}
  }
  return null;
 }

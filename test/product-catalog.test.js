@@ -77,3 +77,10 @@ test('storefront copy-link templates are used with each real product identifier'
  assert.equal(productLinkFromRules({id:'wd4',code:'WD4'},rules),'https://chimegee.mn/?view=shop&product=wd4');
  assert.equal(productLinkFromRules({id:'md5',code:'MD5'},rules),'https://chimegee.mn/?view=shop&product=md5');
 });
+
+test('product view helpers and setters preserve the real id; collection routes are excluded',async()=>{
+ const {catalogueLinkRules,productLinkFromRules}=await import('../product-catalog.js');
+ const source='function route(view,id){return `/?view=${view}&id=${id}`}; route("product",p.id); route("collection",c.id);';
+ const rules=catalogueLinkRules(source);assert.ok(rules.every(r=>!r.template?.includes('collection')));
+ assert.equal(productLinkFromRules({id:'item-wd4',code:'WD4'},rules),'https://chimegee.mn/?view=product&id=item-wd4');
+});

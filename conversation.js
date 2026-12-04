@@ -38,7 +38,7 @@ export function openingTurn(result, history, alreadyGreeted = false) {
   const greeting = 'Сайн байна уу? 👋 CHIMEG FASHION-д тавтай морилно уу. 🇲🇳✨';
   if (result.kind === 'greeting') return { ...result, reply: greeting };
   const reply = result.reply.replace(/^Сайн(?: байна)? уу[!.?\s😊🌿]*/i, '').trim();
-  return { ...result, reply: `${greeting} ${reply}` };
+  return { ...result, reply: `${greeting}\n${reply}` };
 }
 
 export function detailAccepted(message, history) {

@@ -14,7 +14,7 @@ test('first product request sends one greeting-bearing card, not an image plus a
  const sent=[];const session=new MessengerSession({storage:db},env,async(_,init)=>{sent.push(JSON.parse(init.body));return Response.json({message_id:'sent'});});
  await session.fetch(new Request('https://internal/enqueue',{method:'POST',body:JSON.stringify({sender:{id:'123'},message:{mid:'wd4-request',text:'WD4'}})}));await session.alarm();
  assert.equal(sent.length,1);assert.equal(sent[0].message.text,undefined);
- const item=sent[0].message.attachment.payload.elements[0];assert.match(item.title,/^Сайн байна уу/);assert.match(item.title,/WD4/);assert.equal(item.default_action.url,result.productUrl);
+ const item=sent[0].message.attachment.payload.elements[0];assert.match(item.title,/^Сайн байна уу/);assert.match(item.subtitle,/^WD4/);assert.equal(item.default_action.url,result.productUrl);
 });
 
 test('a rejected image card falls back to one delivered text with the exact product link',async()=>{

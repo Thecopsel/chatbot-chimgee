@@ -128,7 +128,7 @@ export default {
         }
         return json(403, { error: 'Webhook баталгаажуулалт амжилтгүй.' });
       }
-      if (request.method === 'GET' && ['/', '/app.js', '/style.css', '/order', '/order.html', '/order.js', '/orders.css', '/orders-admin', '/orders-admin.html', '/orders-admin.js', '/privacy', '/privacy.html', '/data-deletion', '/data-deletion.html'].includes(url.pathname)) {
+      if (request.method === 'GET' && ['/', '/app.js', '/style.css', '/product.css', '/order', '/order.html', '/order.js', '/orders.css', '/orders-admin', '/orders-admin.html', '/orders-admin.js', '/privacy', '/privacy.html', '/data-deletion', '/data-deletion.html'].includes(url.pathname)) {
         if (!env.ASSETS) return json(503, { error: 'Хуудас одоогоор нээгдэхгүй байна. Та түр хүлээгээд дахин оролдоно уу.' });
         const response = await env.ASSETS.fetch(request);
         const secured = new Response(response.body, response);

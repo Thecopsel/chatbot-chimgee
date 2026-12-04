@@ -74,6 +74,7 @@ try {
   const siteChat=await(await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'Хүннү дээл үнэ'})})).json();
   assert.equal(siteChat.kind,'website');assert.match(siteChat.reply,/250000/);assert.match(siteChat.reply,/https:\/\/chimegee.mn/);
   const itemPage=await mf.dispatchFetch('https://example.test/products/WD4');assert.equal(itemPage.status,200);const itemHtml=await itemPage.text();assert.match(itemHtml,/Код: WD4/);assert.match(itemHtml,/420000/);assert.match(itemHtml,/media\/wd4.png/);
+  const productStyles=await mf.dispatchFetch('https://example.test/product.css');assert.equal(productStyles.status,200);assert.match(await productStyles.text(),/max-width:650px/);
   const missingItem=await mf.dispatchFetch('https://example.test/products/WD999');assert.equal(missingItem.status,404);
   const html = await (await mf.dispatchFetch('https://example.test/')).text();
   assert.match(html, /Chimeg Fashion/);
@@ -145,7 +146,7 @@ try {
   await incoming('photo-price','Une','789');await waitForCount(7);assert.match(sent[6].message.text,/ажилтан|Чимгээ/);assert.match(sent[6].message.text,/^Сайн байна уу/);assert.doesNotMatch(sent[6].message.text,/кодыг|Цэс|унших боломжгүй/);
   await new Promise(resolve=>setTimeout(resolve,300));assert.equal(sent.length,7);
   await incoming('product-card','WD4','890');await waitForCount(8);
-  const item=sent[7].message.attachment.payload.elements[0];assert.match(item.title,/WD4/);assert.equal(item.image_url,'https://chimegee.mn/media/wd4.png');assert.equal(item.buttons[0].url,'https://chatbot-chimgee.anarbayr444.workers.dev/products/WD4');
+  const item=sent[7].message.attachment.payload.elements[0];assert.match(item.subtitle,/^WD4/);assert.equal(item.image_url,'https://chimegee.mn/media/wd4.png');assert.equal(item.buttons[0].url,'https://chatbot-chimgee.anarbayr444.workers.dev/products/WD4');
   // Test a bounded burst rather than relying on requests before a minute boundary.
   const statuses=[];
   for(let i=0;i<41;i++)statuses.push((await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'hi'})})).status);

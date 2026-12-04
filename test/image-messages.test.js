@@ -48,7 +48,7 @@ test('media matching uses stable known references; price is read only from a ver
 test('a first model-price question follows the requested welcome immediately, without an offer-of-help question',()=>{
  const result=openingTurn(answer('wdd zagwar hed we'),[]);
  assert.equal(result.topicId,'shop-7');
- assert.match(result.reply,/^Сайн байна уу\? 👋 CHIMEG FASHION-д тавтай морилно уу\. 🇲🇳✨ /);
+ assert.match(result.reply,/^Сайн байна уу\? 👋 CHIMEG FASHION-д тавтай морилно уу\. 🇲🇳✨\n/);
  assert.doesNotMatch(result.reply,/Танд.*туслах|онцгой мөч|Жаахан тодруулаарай/);
  assert.ok(result.reply.length<250);
  assert.equal(openingTurn(answer('sain uu'),[]).reply,'Сайн байна уу? 👋 CHIMEG FASHION-д тавтай морилно уу. 🇲🇳✨');

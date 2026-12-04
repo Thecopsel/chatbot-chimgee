@@ -16,7 +16,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       assert.equal(request.headers.get('Authorization'), null);
       if (new URL(request.url).pathname === '/robots.txt') return new Response('User-agent: *');
       if (new URL(request.url).pathname === '/sitemap.xml') return new Response('<urlset><url><loc>https://chimegee.mn/products/hunnu</loc></url></urlset>', {headers:{'Content-Type':'application/xml'}});
-      return new Response('<html><title>Хүннү дээл</title><main><h1>Хүннү торгон дээл</h1><p>Эмэгтэй нимгэн торгон дээл. Үнэ: 250000₮. Цэнхэр өнгө. Захиалахдаа бодит хэмжээсээ баталгаажуулна.</p></main></html>', {headers:{'Content-Type':'text/html'}});
+      return new Response('<html><title>Хүннү дээл</title><main><h1>Хүннү торгон дээл</h1><p>Эмэгтэй нимгэн торгон дээл. Үнэ: 250000₮. Цэнхэр өнгө. Захиалахдаа бодит хэмжээсээ баталгаажуулна.</p></main><script type="application/json">'+JSON.stringify([{id:'item-wd4',sku:'WD4',name:'Эмэгтэй дээл',price:420000,sizes:['S','M','L'],image:'/media/wd4.png'}])+'</script></html>', {headers:{'Content-Type':'text/html'}});
     }
     assert.equal(new URL(request.url).hostname, 'graph.facebook.com');
     if (request.method === 'GET') {
@@ -70,9 +70,11 @@ try {
     if(siteStatus.state==='ready')break;
     await new Promise(resolve=>setTimeout(resolve,100));
   }
-  assert.equal(siteStatus.state,'ready'); assert.equal(siteStatus.coverageComplete,true); assert.equal(siteStatus.pageCount,2);
+  assert.equal(siteStatus.state,'ready'); assert.equal(siteStatus.coverageComplete,true); assert.equal(siteStatus.pageCount,3);
   const siteChat=await(await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'Хүннү дээл үнэ'})})).json();
   assert.equal(siteChat.kind,'website');assert.match(siteChat.reply,/250000/);assert.match(siteChat.reply,/https:\/\/chimegee.mn/);
+  const itemPage=await mf.dispatchFetch('https://example.test/products/WD4');assert.equal(itemPage.status,200);const itemHtml=await itemPage.text();assert.match(itemHtml,/Код: WD4/);assert.match(itemHtml,/420000/);assert.match(itemHtml,/media\/wd4.png/);
+  const missingItem=await mf.dispatchFetch('https://example.test/products/WD999');assert.equal(missingItem.status,404);
   const html = await (await mf.dispatchFetch('https://example.test/')).text();
   assert.match(html, /Chimeg Fashion/);
   for (const path of ['/privacy.html', '/data-deletion.html']) {
@@ -142,9 +144,11 @@ try {
   await incoming('customer-photo',undefined,'789',[{type:'image',payload:{url:'https://scontent.test.fbcdn.net/987654_112233_445566_n.jpg?private=test'}}]);
   await incoming('photo-price','Une','789');await waitForCount(7);assert.match(sent[6].message.text,/ажилтан|Чимгээ/);assert.match(sent[6].message.text,/^Сайн байна уу/);assert.doesNotMatch(sent[6].message.text,/кодыг|Цэс|унших боломжгүй/);
   await new Promise(resolve=>setTimeout(resolve,300));assert.equal(sent.length,7);
+  await incoming('product-card','WD4','890');await waitForCount(8);
+  const item=sent[7].message.attachment.payload.elements[0];assert.match(item.title,/WD4/);assert.equal(item.image_url,'https://chimegee.mn/media/wd4.png');assert.equal(item.buttons[0].url,'https://chatbot-chimgee.anarbayr444.workers.dev/products/WD4');
   // Test a bounded burst rather than relying on requests before a minute boundary.
   const statuses=[];
-  for(let i=0;i<21;i++)statuses.push((await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'hi'})})).status);
+  for(let i=0;i<41;i++)statuses.push((await mf.dispatchFetch('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'hi'})})).status);
   assert.ok(statuses.every(status=>status===200||status===429));
   assert.ok(statuses.includes(429));
   console.log('Actual workerd checks passed: bundled assets, 80 active shop topics, challenge, HMAC, SQLite Durable Object enqueue/alarm delivery, numeric history, deduplication, native rate limit, Page text sync, website crawling, private/idempotent web requests, merchant auth/status updates/deletion and grounded retrieval. Meta delivery/posts mocked; no public deployment.');

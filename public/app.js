@@ -92,7 +92,7 @@ form.addEventListener('submit', async event => {
     reply.textContent = data.reply;
     if(data.imageUrl && /^https:\/\//.test(data.imageUrl)) {
       const image=document.createElement('img');image.src=data.imageUrl;image.alt='Барааны зураг';image.loading='lazy';image.style.maxWidth='100%';image.style.maxHeight='360px';image.style.objectFit='contain';
-      if(data.productUrl && /^https:\/\/(?:www\.)?chimegee\.mn(?:\/|$)/.test(data.productUrl)){const link=document.createElement('a');link.href=data.productUrl;link.target='_blank';link.rel='noopener noreferrer';link.append(image);reply.after(link);}else reply.after(image);
+      if(data.productUrl && /^https:\/\/(?:(?:www\.)?chimegee\.mn|chatbot-chimgee\.anarbayr444\.workers\.dev)(?:\/|$)/.test(data.productUrl)){const link=document.createElement('a');link.href=data.productUrl;link.target='_blank';link.rel='noopener noreferrer';link.append(image);reply.after(link);}else reply.after(image);
     }
     status.textContent = '● Мэдээллийн сан';
     showSuggestions(data.suggestions || ['Цэс']);

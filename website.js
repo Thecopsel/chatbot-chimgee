@@ -197,6 +197,11 @@ export class WebsiteLibrary {
     if(path==='/website-status')return json(await this.status());
     const meta=await this.storage.get('site:meta');
     if(meta?.state!=='ready'||!meta.lastSync||Date.now()-Date.parse(meta.lastSync)>24*3600000)return json({result:null});
+    if(path==='/website-product'){
+      const code=new URL(request.url).searchParams.get('code');
+      const doc=await this.storage.get('site:doc:product:'+code);
+      return json({product:doc&&!doc.provisional&&Date.now()-Date.parse(doc.checkedAt)<24*3600000?doc:null});
+    }
     const {message,history=[],lookupQuery}=await request.json();const docs=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
     return json({result:websiteResult(message,history,[...docs.values()].filter(d=>Date.now()-Date.parse(d.checkedAt)<24*3600000),lookupQuery || message)});
   }

@@ -1,3 +1,4 @@
+import { productPage } from './product-page.js';
 import { productCard } from './messenger-product.js';
 import { codesIn } from './product-catalog.js';
 import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerImageQuestion } from './image-assistance.js';
@@ -16,7 +17,7 @@ const headers = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https:; frame-ancestors 'none'; base-uri 'none'"
 };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } });
 const ready = env => Boolean(env.META_VERIFY_TOKEN && env.META_APP_SECRET && env.META_PAGE_ACCESS_TOKEN);
@@ -97,6 +98,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      const itemPage=await productPage(request,env,headers);
+      if(itemPage)return itemPage;
       const orderApi = await handleOrderApi(request, env);
       if (orderApi) return orderApi;
       if (request.method === 'GET' && url.pathname === '/health') return json(200, { status: 'ok', mode: 'local', runtime: 'cloudflare-workers', topicCount: catalog().topicCount, messengerConfigured: ready(env) && Boolean(env.MESSAGE_SESSIONS), release: 'shop-image-context-v8', checks: configurationChecks(env), note: 'Presence checks only; Meta token validity, Page subscriptions and review status are not verified.' });
@@ -187,7 +190,7 @@ export class MessengerSession {
   constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; this.posts = new PagePostLibrary(this.storage, env, publicStore().pageId, fetcher); this.website = new WebsiteLibrary(this.storage, fetcher); this.orders = new OrderStore(this.storage); }
   async fetch(request) {
     if (new URL(request.url).pathname === '/store-orders') return this.orders.fetch(request);
-    if (['/website-sync', '/website-status', '/website-search'].includes(new URL(request.url).pathname)) {
+    if (['/website-sync', '/website-status', '/website-search', '/website-product'].includes(new URL(request.url).pathname)) {
       if (new URL(request.url).pathname !== '/website-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('site:meta');
         if ((!meta || meta.state !== 'ready' || meta.catalogueVersion !== 7) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
@@ -334,13 +337,20 @@ export class MessengerSession {
         job.result.responseVersion = 8;
         await this.storage.put(key, job);
       }
-      const card=productCard(job.result);
+      const card=job.cardDisabled?null:productCard(job.result);
       const chars = Array.from(job.result.reply);
       const chunks = [];
       if(card)chunks.push(job.result.reply);
       else for (let i = 0; i < chars.length; i += 1900) chunks.push(chars.slice(i, i + 1900).join(''));
       for (let i = job.sentChunks; i < chunks.length; i++) {
-        await this.send(job.event.sender.id, chunks[i], i === chunks.length - 1 ? job.result.suggestions : [],card);
+        try {
+          await this.send(job.event.sender.id, chunks[i], i === chunks.length - 1 ? job.result.suggestions : [],card);
+        } catch(error) {
+          if(!card || !(error instanceof MetaSendError) || error.httpStatus!==400 || error.code!==100)throw error;
+          job.cardDisabled=true;await this.storage.put(key,job);
+          report('product_card_rejected',{httpStatus:error.httpStatus,metaCode:error.code},'warn');
+          await this.send(job.event.sender.id,chunks[i],[]);
+        }
         job.sentChunks = i + 1;
         await this.storage.put(key, job);
       }

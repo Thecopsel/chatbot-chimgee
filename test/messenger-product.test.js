@@ -16,3 +16,14 @@ test('first product request sends one greeting-bearing card, not an image plus a
  assert.equal(sent.length,1);assert.equal(sent[0].message.text,undefined);
  const item=sent[0].message.attachment.payload.elements[0];assert.match(item.title,/^Сайн байна уу/);assert.match(item.title,/WD4/);assert.equal(item.default_action.url,result.productUrl);
 });
+
+test('a rejected image card falls back to one delivered text with the exact product link',async()=>{
+ const map=new Map();let alarm=null;
+ const db={get:async k=>map.get(k),put:async(k,v)=>map.set(k,v),delete:async k=>map.delete(k),getAlarm:async()=>alarm,setAlarm:async a=>{alarm=a;},list:async({prefix,limit=Infinity})=>new Map([...map].filter(([k])=>k.startsWith(prefix)).sort().slice(0,limit)),transaction:async f=>f(db)};
+ const env={META_PAGE_ACCESS_TOKEN:'test',MESSAGE_SESSIONS:{idFromName:n=>n,get:()=>({fetch:async()=>Response.json({result})})}};
+ let rejected=0;const delivered=[];
+ const session=new MessengerSession({storage:db},env,async(_,init)=>{const body=JSON.parse(init.body);if(body.message.attachment){rejected++;return Response.json({error:{code:100}},{status:400});}delivered.push(body);return Response.json({message_id:'sent'});});
+ const request=()=>new Request('https://internal/enqueue',{method:'POST',body:JSON.stringify({sender:{id:'123'},message:{mid:'image-rejected',text:'WD4'}})});
+ await session.fetch(request());await session.alarm();assert.equal(rejected,1);assert.equal(delivered.length,1);assert.match(delivered[0].message.text,/product=wd4/);
+ await session.fetch(request());await session.alarm();assert.equal(delivered.length,1);
+});

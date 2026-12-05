@@ -5,7 +5,7 @@ import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerIma
 import { OrderStore, handleOrderApi } from './orders.js';
 import { WebsiteLibrary, answerWithWebsite } from './website.js';
 import { PagePostLibrary, answerWithPosts } from './page-posts.js';
-import { historyFrom, assistantTurn, openingTurn, freshReply } from './conversation.js';
+import { historyFrom, assistantTurn, openingTurn, freshReply, officialOrderLinks } from './conversation.js';
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 import { checkMetaConnection } from './connection-check.js';
@@ -337,6 +337,7 @@ export class MessengerSession {
         job.result.responseVersion = 8;
         await this.storage.put(key, job);
       }
+      job.result=officialOrderLinks(job.result);
       const card=job.cardDisabled?null:productCard(job.result);
       const chars = Array.from(job.result.reply);
       const chunks = [];

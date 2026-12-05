@@ -100,8 +100,9 @@ export function createApp(config = process.env, fetcher = fetch) {
     try {
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'GET' && ['/order','/order.html','/orders-admin','/orders-admin.html'].includes(url.pathname)) {
-        const target=new URL(url.pathname.includes('admin')?'/orders-admin':'/order', publicStore().orderUrl);
-        target.search=url.search;
+        const admin=url.pathname.includes('admin');
+        const target=new URL(admin?'https://chatbot-chimgee.anarbayr444.workers.dev/orders-admin':publicStore().orderUrl);
+        if(admin)target.search=url.search;
         res.writeHead(302, {'Location':target.href,'Cache-Control':'no-store'});res.end();return;
       }
       if (req.method === 'GET' && files[url.pathname]) {

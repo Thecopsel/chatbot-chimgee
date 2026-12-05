@@ -90,8 +90,8 @@ test('confirmed contact facts and founding year remain, unknown policies are not
   assert.match(answer('хаяг').reply, /БЗД Зүүн 4 зам, ХАР ХОРУМ ПЛАЗА 3 давхарт 311 тоот/);
   assert.match(answer('хэдэн оноос').reply, /2015/);
   for (const query of ['үнэ', 'ажлын цаг', 'бэлэн', 'төлбөр', 'хүргэлт']) assert.match(answer(query).reply, /баталгааж|шалгах|лавла|тохир|тулгаж|нэр|код|Аль загвар/);
-  assert.match(answer('захиалга өгөх').reply, /захиалгын хүсэлт|Захиалгын хүсэлт/);
-  assert.match(answer('захиалгын төлөв').reply, /view=orders/);
+  assert.match(answer('захиалга өгөх').reply, /https:\/\/chimegee\.mn\/\?view=order/);
+  assert.match(answer('захиалгын төлөв').reply, /view=order/);
   assert.match(answer('хүнтэй холбох').reply, /9912 9016/);
   for (const query of ['эмэгтэй дээл', 'торгон дээл', 'тайзны хувцас']) assert.doesNotMatch(answer(query).reply, /бэлэн байна|\d{2},\d{3} ₮/);
 });

@@ -15,7 +15,7 @@ export function directProductUrl(value,base='https://chimegee.mn/',identifiers=[
   const ids=identifiers.filter(Boolean).map(x=>String(x).toLowerCase());
   const parts=[...url.pathname.split('/'),...url.searchParams.values(),...new URLSearchParams(url.hash.slice(1)).values(),url.hash.slice(1)].map(x=>{try{return decodeURIComponent(x).toLowerCase();}catch{return '';}});
   const identifiesProduct=parts.some(part=>ids.includes(part)||ids.some(id=>part.endsWith('-'+id)));
-  if(!identifiesProduct)return null;
+  if(!identifiesProduct||/^\/order(?:[/.]|$)/i.test(url.pathname))return null;
   return url.href;
  }catch{return null;}
 }

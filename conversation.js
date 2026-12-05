@@ -1,3 +1,4 @@
+import store from './data/store.json' with { type: 'json' };
 // Menu context is structured metadata, never appended as boilerplate to visible replies.
 export function assistantTurn(result) {
   return { role: 'assistant', content: result.reply.slice(0, 4000), choices: (result.suggestions || []).slice(0, 16), ...(result.topicId ? { topicId: result.topicId } : {}), ...(result.detailOffered ? { detailOffered: true } : {}), ...(result.flow ? { flow: result.flow } : {}) };
@@ -32,8 +33,20 @@ export function historyFrom(value) {
   });
 }
 
+// Enforce the owner's checkout destination even for cached replies and source excerpts.
+export function officialOrderLinks(result) {
+  if(!result || typeof result.reply!=='string')return result;
+  const old=/https?:\/\/chatbot-chimgee\.anarbayr444\.workers\.dev\/(?:order|orders-admin)(?:\.html)?(?=[?#\s<>"'.,)]|$)(?:[?#][^\s<>"']*)?/gi;
+  const reply=result.reply.replace(old,store.orderUrl);
+  if(typeof result.productUrl==='string' && /workers\.dev\/order(?:[/?#. ]|$)/i.test(result.productUrl)) {
+    const {productUrl,...safe}=result;return {...safe,reply};
+  }
+  return reply===result.reply?result:{...result,reply};
+}
+
 // One brief greeting, joined to the actual first answer; never a separate welcome send.
 export function openingTurn(result, history, alreadyGreeted = false) {
+  result=officialOrderLinks(result);
   if (alreadyGreeted || history.some(turn => turn.role === 'assistant')) return result;
   const greeting = 'Сайн байна уу? 👋 CHIMEG FASHION-д тавтай морилно уу. 🇲🇳✨';
   if (result.kind === 'greeting') return { ...result, reply: greeting };

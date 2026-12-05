@@ -10,7 +10,7 @@ test('every code has a real own-host page, photo and exact Messenger button when
   const result=productReply(code,[],[doc(code)]),link=productPageUrl(code);
   assert.equal(result.productUrl,link);assert.equal(productCard(result).attachment.payload.elements[0].buttons[0].url,link);
   const response=await worker.fetch(new Request(link),env);assert.equal(response.status,200);
-  const html=await response.text();assert.match(html,new RegExp('Код: '+code));assert.match(html,/420000/);assert.match(html,new RegExp('/media/'+code+'\\.png'));assert.doesNotMatch(html,/undefined|null/);
+  const html=await response.text();assert.match(html,new RegExp('Код: '+code));assert.match(html,/420000/);assert.match(html,new RegExp('/media/'+code+'\\.png'));assert.doesNotMatch(html,/undefined|null/);assert.match(html,/href="https:\/\/chimegee\.mn\/\?view=order"/);assert.doesNotMatch(html,/href="\/order/);
   assert.match(response.headers.get('Content-Security-Policy'),/img-src 'self' https:/);
  }
 });

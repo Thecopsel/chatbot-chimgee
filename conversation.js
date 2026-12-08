@@ -1,3 +1,4 @@
+import {formatText,presentReply} from './text-format.js';
 import store from './data/store.json' with { type: 'json' };
 // Menu context is structured metadata, never appended as boilerplate to visible replies.
 export function assistantTurn(result) {
@@ -47,7 +48,7 @@ export function officialOrderLinks(result) {
 
 // One brief greeting, joined to the actual first answer; never a separate welcome send.
 export function openingTurn(result, history, alreadyGreeted = false) {
-  result=officialOrderLinks(result);
+  result=presentReply(officialOrderLinks(result));
   if (alreadyGreeted || history.some(turn => turn.role === 'assistant')) return result;
   const greeting = 'Сайн байна уу? 👋 CHIMEG FASHION-д тавтай морилно уу. 🇲🇳✨';
   if (result.kind === 'greeting') return { ...result, reply: greeting };
@@ -67,7 +68,7 @@ export function sourceExcerpt(text, max = 220) {
 
 // Compare the actual content, including replies written by older prefixed versions.
 export function replySignature(value) {
- let text=value.normalize('NFKC').trim();
+ let text=formatText(value).normalize('NFKC').trim();
  const blocks=text.split(/\n\s*\n/);
  if(blocks.length>1 && /^Сайн[^\n]*Би Чимгээ[^\n]*туслах/im.test(blocks[0]))text=blocks.slice(1).join('\n\n');
  const oldWrappers=['Тодруулж хэлбэл:','Таны асуусан мэдээлэл:','Танд дахин баталгаажуулъя:','Энэ асуултын хувьд:','Гол мэдээлэл нь:','Товчхон тайлбарлая:','Таны сонголтод туслах мэдээлэл:','Дараах байдлаар ойлгож болно:','Асуултад тань хариулахад:','Баттай хэлж болох нь:','Танд хэрэгтэй хэсэг нь:','Үүнийг товч тайлбарлавал:','Таны лавласан зүйл:','Энэ талаар мэдээлэхэд:','Сонирхсон мэдээллийг тань хэлбэл:','Нэмж тодруулбал:','Энд өгч болох мэдээлэл:','Таны асуултад нийцүүлбэл:','Танд тайлбарлахад:','Үндсэн мэдээлэл:','Энэ тухайд:'];
@@ -83,9 +84,10 @@ export function replySignature(value) {
 
 // Never disguise a duplicate answer by adding a heading or prefix.
 export function freshReply(result, history = []) {
+ result=presentReply(result);
  const seen=new Set(history.filter(x=>x.role==='assistant').map(x=>replySignature(x.content)));
  if(!seen.has(replySignature(result.reply)))return result;
- const specific=result.kind==='image_handover'?[
+ const specific=result.kind==='acknowledgement'?['За, ойлголоо. 😊','Хэрэгтэй үедээ бичээрэй.','Баярлалаа. 🌿']:result.kind==='courtesy'?['Таатай байна. 😊','Сайхан өдөр өнгөрүүлээрэй. 🌿','Хэрэгтэй үедээ бичээрэй.']:result.kind==='image_handover'?[
   'Энэ зургийн үнийг одоогоор баттай хэлэх мэдээлэл алга. Чимгээтэй 9912 9016 дугаараар шууд холбогдоно уу.',
   'Зурагтай холбоотой хүсэлтэд ажилтны шалгалт хэрэгтэй байна. Холбоо барих утас 9912 9016.'
  ]:result.kind==='catalog_link'?[

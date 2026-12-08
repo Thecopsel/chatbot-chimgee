@@ -125,9 +125,9 @@ test('shopping conversation follows a short response instead of restarting menus
   assert.match(choice.reply, /Эмэгтэй, эрэгтэй эсвэл хүүхдийн/);
   assert.equal(answer('эмэгтэй', [assistantTurn(choice)]).topicId, 'clothes-2');
 });
-test('staff routing asks the reason and uses context without inventing employee names', () => {
+test('staff routing gives the real contact directly and uses issue context without inventing names', () => {
   const contact = answer('ажилтантай холбогдох');
-  assert.match(contact.reply, /Ямар асуудлаар/);
+  assert.match(contact.reply,/Чимгээ.*9912 9016/);assert.doesNotMatch(contact.reply,/Ямар асуудлаар/);
   const delivery = answer('хүргэлт', [assistantTurn(contact)]);
   assert.match(delivery.reply, /хүргэлт/);
   assert.match(delivery.reply, /9912 9016/);

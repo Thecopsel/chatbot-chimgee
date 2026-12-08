@@ -1,3 +1,4 @@
+import {conversationReply} from './dialogue.js';
 import { normalize, registerKnownWords } from './language.js';
 import { adviceAnswer } from './shopping-advice.js';
 import { requestFlow } from './service-flow.js';
@@ -87,8 +88,8 @@ function categoryMenu(category) {
   return make(categoryPrompts[category.id] || `Та ${category.title} сэдвийн аль хэсгийг тодруулахыг хүсэж байна вэ?`, topics.filter(topic => topic.category === category.id).map(topic => topic.title), 'category', { category: category.id });
 }
 function topicAnswer(topic, detailed = false) {
-  const detailOffered = !detailed && topic.shop && !['shop-2','shop-3','shop-4','shop-5','shop-6','shop-7','shop-8'].includes(topic.id);
   const text = topic.shop ? shopAnswer(topic, detailed) : topic.answer;
+  const detailOffered = !detailed && !text.includes('?') && topic.shop && !['shop-2','shop-3','shop-4','shop-5','shop-6','shop-7','shop-8'].includes(topic.id);
   return make(text + (detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''), [], detailed ? 'followup' : 'answer', { topicId: topic.id, ...(detailOffered ? {detailOffered:true} : {}) });
 }
 function lastAssistantMessage(history) { return history.findLast(item => item.role === 'assistant'); }
@@ -237,7 +238,7 @@ function baseAnswer(message, history = []) {
   if (categoryMatch.score > 0) return categoryMenu(categoryMatch.item);
   const words = tokens(message).filter(word => word.length >= 5);
   const nearby = labels.filter(({ labels }) => labels.some(label => tokens(label).some(key => key.length >= 5 && words.some(word => editDistanceOne(word, key))))).slice(0, 5).map(({ topic }) => topic.title);
-  return make('Яг аль загвар эсвэл үйлчилгээний талаар асууж байна вэ? Жаахан тодруулаарай.', nearby.length ? nearby : categoryChoices(), 'fallback');
+  return make('Танд тусалъя. Ямар загвар эсвэл ямар мэдээлэл сонирхож байна вэ?', nearby.length ? nearby : categoryChoices(), 'fallback');
 }
 
 const intro = 'Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Дээл, размер, захиалгын мэдээллээр тусална.';
@@ -261,10 +262,13 @@ function contactAnswer(message, history) {
   let reply;
   if (contact) reply = `${contact.name} · ${contact.phone} 📞\n${contact.role || ''}${area ? ' — ' + area[2] + 'ийн асуудлаар холбогдоорой.' : ''}`;
   else if (area) reply = `Чимгээ эзэнтэй ${publicStore().phone} дугаараар ${area[2]}ийн талаар ярилцаарай. 📞`;
-  else reply = `Ямар асуудлаар холбогдох вэ? Чимгээ эзэн · ${publicStore().phone} 📞`;
-  return make(reply, [], 'answer', { topicId: 'shop-6', ...(/holboh|huntei|hun tei|ajiltantai/.test(query) ? {requestHandover:true} : {}) });
+  else reply = `Чимгээтэй холбогдож болно: ${publicStore().phone}. 📞`;
+  return make(reply, [], 'answer', { topicId: 'shop-6', ...(/holboh|holboj|holbood|huntei|hun tei|ajiltantai|operator/.test(query) ? {requestHandover:true} : {}) });
 }
 function rawAnswer(message, history = []) {
+  const courteous=message.replace(/^(?:баярлалаа|баярлаа|bayarlalaa|thanks|thank you|уучлаарай|sorry)[!.,\s]+/i,'').trim();
+  if(courteous&&courteous!==message.trim())return answer(courteous,history);
+  const conversational=conversationReply(message,history);if(conversational)return conversational;
   if (hiddenNames.has(normalize(message))) return baseAnswer(message, history);
   const photos = catalogRequest(message, history);
   if (photos) return photos;
@@ -297,8 +301,8 @@ function rawAnswer(message, history = []) {
   }
   if (/^(?:chi hun|chi bot)/.test(query)) return make('Би Chimeg Fashion-ийн автомат туслах. Дээл, размер, захиалгын мэдээллээр тусална.', [], 'identity');
   if (/^(?:chi hen|ta hen|tanii ner|chinii ner|uuriiguu tanilts|ooriigoo tanilts|uuriinhuu talaar|oorinhoo talaar|chi bot|chi hun|yu hiij chad|chi yu hiij chad)/.test(query)) return make(`${intro}\n\nЮугаар туслах вэ?`, [], 'identity');
-  if (/\b(?:utas|dugaar|phone)\b/.test(query)&&/holbogdoh/.test(query)&&!/ajiltan|operator|huntei|zai|battery|facebook|sergee|hacked/.test(query))return topicAnswer(topics.find(t=>t.id==='shop-2'));
-  if (/\b(?:ajiltan|operator|hun tei|huntei|zuvluh|holboh|holbogdoh)\b/.test(query) || (lastAssistantMessage(history)?.topicId === 'shop-6' && /hurgelt|tulbur|zahialg|razmer|hemje|zasvar|oyodol/.test(query))) return contactAnswer(message, history);
+  if (/\b(?:utas|dugaar|phone)\b/.test(query)&&/holbo/.test(query)&&!/ajiltan|operator|huntei|zai|battery|facebook|sergee|hacked/.test(query))return topicAnswer(topics.find(t=>t.id==='shop-2'));
+  if (/\b(?:ajiltan\w*|operator\w*|hun tei|huntei|zuvluh|holboj|holbood|holboh|holbogdoh)\b/.test(query) || (lastAssistantMessage(history)?.topicId === 'shop-6' && /hurgelt|tulbur|zahialg|razmer|hemje|zasvar|oyodol/.test(query))) return contactAnswer(message, history);
   if (['za', 'zaa', 'ok', 'okay', 'oilgoloo', 'oilgomjtoi', 'tiim', 'tegii', 'bolno'].includes(query)) {
     const prior = priorTopic(history);
     const prompts = { 'shop-2': 'Өөр юуг тодруулахад тань туслах вэ?', 'shop-3': 'Та ажиллах цагийг нь мөн мэдэхийг хүсэж байна уу?', 'shop-6': 'Та ямар асуудлаар ажилтантай ярилцахыг хүсэж байна вэ?' };

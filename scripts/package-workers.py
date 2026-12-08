@@ -4,7 +4,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parent.parent
 out = root.parent / 'chimeg-fashion-workers.zip'
-files = ['package.json', 'package-lock.json', 'wrangler.jsonc', 'worker-entry.js', 'worker.js', 'connection-check.js', 'page-access-check.js', 'page-posts.js', 'image-assistance.js', 'product-catalog.js', 'messenger-product.js', 'product-page.js', 'website.js', 'shopping.js', 'service-flow.js', 'orders.js', 'shopping-advice.js', 'conversation.js', 'bot.js', 'language.js', 'server.js', '.gitignore', '.env.example', '.dev.vars.example', 'README.md']
+files = ['package.json', 'package-lock.json', 'wrangler.jsonc', 'worker-entry.js', 'worker.js', 'connection-check.js', 'page-access-check.js', 'page-posts.js', 'image-assistance.js', 'product-catalog.js', 'messenger-product.js', 'product-page.js', 'website.js', 'shopping.js', 'service-flow.js', 'orders.js', 'shopping-advice.js', 'conversation.js', 'bot.js', 'language.js', 'text-format.js', 'dialogue.js', 'server.js', '.gitignore', '.env.example', '.dev.vars.example', 'README.md']
 for directory in ['data', 'public', 'docs', 'test', 'scripts']:
     files.extend(str(p.relative_to(root)) for p in (root / directory).rglob('*') if p.is_file() and '__pycache__' not in p.parts)
 with ZipFile(out, 'w', ZIP_DEFLATED) as archive:

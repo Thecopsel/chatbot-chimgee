@@ -11,7 +11,7 @@ test('legacy order links in excerpts and returning-user replies always become th
  const {openingTurn}=await import('../conversation.js');
  for(const url of ['https://chatbot-chimgee.anarbayr444.workers.dev/order','https://chatbot-chimgee.anarbayr444.workers.dev/order?view=orders#receipt=private','https://chatbot-chimgee.anarbayr444.workers.dev/order.html']){
   const result=openingTurn({reply:`Эндээс захиална: ${url}`},[],true);
-  assert.equal(result.reply,'Эндээс захиална: https://chimegee.mn/?view=order');assert.doesNotMatch(result.reply,/workers\.dev\/order|receipt|private/);
+  assert.equal(result.reply,'Эндээс захиална:\nhttps://chimegee.mn/?view=order');assert.doesNotMatch(result.reply,/workers\.dev\/order|receipt|private/);
  }
  for(const message of ['WD4 захиалъя','Захиалга өгөх','Захиалгын явц','zahialga ogmoor baina']){
   const result=answer(message);assert.match(result.reply,/https:\/\/chimegee\.mn\/\?view=order/);assert.doesNotMatch(result.reply,/workers\.dev\/order|баримтын холбоос|view=orders/);
@@ -23,5 +23,5 @@ test('an unsent cached Messenger job cannot emit the former Worker checkout link
  const sent=[],session=new MessengerSession({storage:db},{META_PAGE_ACCESS_TOKEN:'test'},async(_,init)=>{sent.push(JSON.parse(init.body));return Response.json({message_id:'sent'});});
  await session.fetch(new Request('https://internal/enqueue',{method:'POST',body:JSON.stringify({sender:{id:'123'},message:{mid:'cached-order',text:'Захиалга өгөх'}})}));
  const [[key,job]]=await db.list({prefix:'job:'});job.result={responseVersion:8,kind:'order_link',reply:'Захиалга: https://chatbot-chimgee.anarbayr444.workers.dev/order?product=WD4',suggestions:[]};await db.put(key,job);
- await session.alarm();assert.equal(sent.length,1);assert.equal(sent[0].message.text,'Захиалга: https://chimegee.mn/?view=order');assert.doesNotMatch((await db.get('context')).history.at(-1).content,/workers\.dev\/order/);
+ await session.alarm();assert.equal(sent.length,1);assert.equal(sent[0].message.text,'Захиалга:\nhttps://chimegee.mn/?view=order');assert.doesNotMatch((await db.get('context')).history.at(-1).content,/workers\.dev\/order/);
 });

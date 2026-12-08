@@ -1,3 +1,4 @@
+import {formatText} from '../text-format.js';
 import { languageVariants } from './language-variants.js';
 import { shopCategories, shopTopics } from './shop.js';
 
@@ -173,4 +174,5 @@ export const topics = [...shopTopics, ...groups.flatMap(([category, , , rows]) =
   return { id: `${category}-${index + 1}`, category, title, aliases: aliases.split(';'), answer };
 }))];
 
+for (const topic of topics) topic.answer=formatText(topic.answer);
 for (const topic of topics) topic.aliases = [...new Set([...topic.aliases, ...(languageVariants[topic.id] || [])])];

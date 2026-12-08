@@ -1,3 +1,4 @@
+import {formatText} from '../text-format.js';
 // Customer-facing copy for every shop topic. No stock, prices or services are invented.
 export const detailedReplies = {
   shop: [
@@ -205,9 +206,10 @@ export const customerReplies = {
     "Тайзны хувцсанд хөдөлгөөн, жин, гэрэлтүүлэг, бат бөх тогтоц чухал. Захиалгын боломжийг лавлаарай."
   ]
 };
+for(const [table,compact] of [[customerReplies,true],[detailedReplies,false]])for(const rows of Object.values(table))for(let i=0;i<rows.length;i++)rows[i]=formatText(rows[i],{compact});
 export function customerReply(topic, detailed = false) {
   const index = Number(topic.id.split('-').at(-1)) - 1;
   const text = (detailed ? detailedReplies : customerReplies)[topic.category]?.[index];
   if (!text) throw new Error(`Missing customer copy for ${topic.id}`);
-  return text;
+  return formatText(text,{compact:!detailed});
 }

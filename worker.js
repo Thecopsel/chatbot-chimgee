@@ -1,3 +1,4 @@
+import {presentReply} from './text-format.js';
 import { productPage } from './product-page.js';
 import { productCard } from './messenger-product.js';
 import { codesIn, mentionsProductCode } from './product-catalog.js';
@@ -337,7 +338,7 @@ export class MessengerSession {
         job.result.responseVersion = 8;
         await this.storage.put(key, job);
       }
-      job.result=officialOrderLinks(job.result);
+      job.result=presentReply(officialOrderLinks(job.result));
       const card=job.cardDisabled?null:productCard(job.result);
       const chars = Array.from(job.result.reply);
       const chunks = [];

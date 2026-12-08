@@ -1,3 +1,4 @@
+import {formatText} from './text-format.js';
 // Curated general shopping guidance, not store policies or a claim of web research.
 import { normalize } from './bot.js';
 import { detailAccepted } from './conversation.js';
@@ -22,13 +23,14 @@ export const shoppingAdvice = [
  ['issue','буруу бараа ирсэн;бараа гэмтсэн;хүргэлт алга;зөрүүтэй бараа','Хүсэлтийн дугаар, зөрүүгээ тэмдэглээд Чимгээтэй 9912 9016-д холбогдоорой. Шийдэх нөхцөлийг сайтад бичсэнээр шалгана.','Бараа, савлагаа, шошго, баримтаа хадгалж, юу зөрснийг товч тодорхойлоорой. Чатбот буцаалт зөвшөөрөх, нөхөн төлбөр амлах, хүргэлтийн байршил таахгүй. Чимгээ эзэн баримтыг шалгаж, сайтын бодит нөхцөлтэй тулган шийдвэрлэнэ.'],
  ['privacy','иргэний үнэмлэх хэрэгтэй;хувийн мэдээлэл;ямар мэдээлэл өгөх','Хүсэлтэд нэр, утас, сонгосон барааны мэдээлэл хангалттай. Картын нууц, OTP, иргэний үнэмлэхээ чатад бүү илгээгээрэй.','Хүргэлтийн дэлгэрэнгүй хаягийг зөвхөн хэрэгтэй үед, албан ёсны сувгаар баталгаажуулна. Баримтын хувийн холбоос таны хүсэлтэд хандах эрхтэй тул бусдад тараахгүй. Мэдээллээ устгуулах зэрэг хүсэлтээ Чимгээ эзэнд гаргаж болно. Нууцлалын дэлгэрэнгүйг аппын нууцлалын хуудаснаас үзнэ.'],
  ['bulk','олноор авах;байгууллагын хувцас;бөөний захиалга','Тоо ширхэг, загвар, хэрэгтэй огноогоо хэлээрэй. Боломж, үнийн саналыг Чимгээ эзэн баталгаажуулна.','Хүн бүрийн хэмжээс, материал, өнгө, ижилсэл, өмсгөлийн хэрэгцээ, хэсэгчлэн хүргэх эсэхийг тодруулна. Олон тоотой байна гэдэг нь автоматаар бөөний хөнгөлөлттэй гэсэн үг биш. Сайтад баталгаатай нөхцөл байхгүй бол бот үнэ, хөнгөлөлт зохиохгүй.']
-].map(([id,aliases,short,long])=>({id,aliases:aliases.split(';'),short,long}));
+].map(([id,aliases,short,long])=>({id,aliases:aliases.split(';'),short:formatText(short,{compact:true}),long:formatText(long)}));
 export function adviceAnswer(message,history=[]){
  const last=history.findLast(x=>x.role==='assistant');
  const previous=last?.topicId?.startsWith('advice:')?shoppingAdvice.find(x=>'advice:'+x.id===last.topicId):null;
- if(previous && detailAccepted(message,history))return {mode:'local',responseVersion: 8,kind:'advice',topicId:last.topicId,reply:previous.long,suggestions:[]};
+ if(previous && (detailAccepted(message,history)||/^(?:delgerengui|iluu medeelel)$/.test(normalize(message))))return {mode:'local',responseVersion: 8,kind:'advice',topicId:last.topicId,reply:previous.long,suggestions:[]};
  const query=normalize(message);
  const match=shoppingAdvice.find(x=>x.aliases.some(alias=>query.includes(normalize(alias))));
  if(!match)return null;
- return {mode:'local',responseVersion: 8,kind:'advice',topicId:'advice:'+match.id,reply:match.short+'\n\nДэлгэрэнгүй тайлбарлах уу?',suggestions:[],detailOffered:true};
+ const detailOffered=!match.short.includes('?');
+ return {mode:'local',responseVersion:8,kind:'advice',topicId:'advice:'+match.id,reply:match.short+(detailOffered?'\nДэлгэрэнгүй тайлбарлах уу?':''),suggestions:[],...(detailOffered?{detailOffered:true}:{})};
 }

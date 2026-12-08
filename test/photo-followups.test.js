@@ -23,7 +23,7 @@ test('photos interrupt every recommendation stage instead of replaying its last 
   assert.equal(answer('зураг үзье',[previous]).kind,'catalog_link',step);
  }
  const upload=answer('Би зураг явуулбал таних уу',[assistantTurn(recommendation())]);
- assert.equal(upload.kind,'image_help');assert.match(upload.reply,/уншиж чадахгүй/);
+ assert.equal(upload.kind,'image_help');assert.match(upload.reply,/асуултаа хамт бичээрэй/);assert.match(upload.reply,/ажилтанд/);assert.doesNotMatch(upload.reply,/кодыг.*бич|яг танина/);
 });
 test('new questions and courtesy after a recommendation never replay the old clothing advice',()=>{
  const previous=recommendation();

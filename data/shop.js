@@ -78,9 +78,9 @@ export function shopAnswer(topic, detailed = false) {
   if (typeof value === 'string' && value.trim()) text = value;
   if (topic.id === 'shop-2' && store.phone) text = `Чимгээ · ${store.phone} 📞\n${store.website}`;
   if (topic.id === 'shop-3' && store.address) text = `📍 ${store.address}`;
-  if (topic.id === 'shop-4' && !store.hours) text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
+  if (topic.id === 'shop-4' && !store.hours && !text.includes(store.phone)) text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
   if (topic.id === 'shop-5') text = `Манай сайт: ${store.website}`;
-  if (topic.id === 'shop-6') text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
+  if (topic.id === 'shop-6' && !text.includes(store.phone)) text += store.phone ? `\n\nХолбоо барих утас: ${store.phone}.` : '';
   if (topic.id === 'orders-1') text = detailed
     ? `Захиалгаа манай сайтын захиалгын хэсгээс өгөөрэй: ${store.orderUrl}\nЗагвараа сонгоод сайтын зааврын дагуу захиалгаа илгээнэ үү.`
     : `Захиалгаа эндээс өгөөрэй: ${store.orderUrl}`;

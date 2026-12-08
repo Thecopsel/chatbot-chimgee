@@ -1,6 +1,6 @@
 import { productPage } from './product-page.js';
 import { productCard } from './messenger-product.js';
-import { codesIn } from './product-catalog.js';
+import { codesIn, mentionsProductCode } from './product-catalog.js';
 import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerImageQuestion } from './image-assistance.js';
 import { OrderStore, handleOrderApi } from './orders.js';
 import { WebsiteLibrary, answerWithWebsite } from './website.js';
@@ -73,7 +73,7 @@ async function customerAnswer(message, history, env, messenger = false) {
     const {serviceAction, requestHandover, ...safe}=base;
     return {...safe,reply:'Хүсэлтийг бүртгүүлэх бол манай Page-ийн Messenger-ээр бичээрэй, эсвэл 9912 9016-д холбогдоорой. Одоогоор хүсэлт илгээгдээгүй.'};
   }
-  if (!['order_link','request_flow'].includes(base.kind) && (codesIn(message).length || history.findLast(t=>t.role==='assistant')?.topicId?.startsWith('product:'))) {
+  if (!['order_link','request_flow'].includes(base.kind) && (mentionsProductCode(message) || history.findLast(t=>t.role==='assistant')?.topicId?.startsWith('product:'))) {
     const product = await answerWithWebsite(message, history, base, env);
     if (['website','website_unavailable'].includes(product.kind)) return freshReply(product,history);
   }

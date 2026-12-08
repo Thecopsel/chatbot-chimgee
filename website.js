@@ -1,4 +1,4 @@
-import { catalogueData, pageProducts, productReply, codesIn, catalogueEndpoints, directProductUrl, catalogueLinkRules, productLinkFromRules } from './product-catalog.js';
+import { catalogueData, pageProducts, productReply, codesIn, mentionsProductCode, catalogueEndpoints, directProductUrl, catalogueLinkRules, productLinkFromRules } from './product-catalog.js';
 import { detailAccepted, sourceExcerpt } from './conversation.js';
 // Owner-authorized public site only. Never forward Meta credentials or execute website code.
 import { normalize } from './bot.js';
@@ -209,7 +209,7 @@ export class WebsiteLibrary {
 export async function answerWithWebsite(message,history,result,env){
   const q=normalize(message),last=history.findLast(x=>x.role==='assistant');
   const explicit=/\b(?:sait|saitiin|site|website|websait|veebsait|vebsait|chimegee mn)\b/.test(q);
-  const eligible=codesIn(message).length>0||last?.topicId?.startsWith('product:')||['fallback','website','shopping'].includes(result.kind)||['shop-7','shop-8'].includes(result.topicId)||/^(?:styles|clothes|details|orders)-/.test(result.topicId||'')||last?.topicId?.startsWith('website:')||explicit;
+  const eligible=mentionsProductCode(message)||last?.topicId?.startsWith('product:')||['fallback','website','shopping'].includes(result.kind)||['shop-7','shop-8'].includes(result.topicId)||/^(?:styles|clothes|details|orders)-/.test(result.topicId||'')||last?.topicId?.startsWith('website:')||explicit;
   if(!eligible||!env.MESSAGE_SESSIONS)return result;
   try{const stub=env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));const response=await stub.fetch('https://internal/website-search',{method:'POST',body:JSON.stringify({message,lookupQuery:result.catalogQuery || message,history})});const data=await response.json();if(data.result)return data.result;}catch{/* A website failure must not stop a customer reply. */}
   if(explicit && result.topicId!=='shop-5')return {...result,kind:'website_unavailable',suggestions:[],reply:'Сайтаас тохирох мэдээлэл олдсонгүй. Загварын нэр эсвэл кодыг бичээрэй. https://chimegee.mn/'};

@@ -1,0 +1,14 @@
+[
+ {"topic":"shop-3","questions":["Сайнуу хаан байдаг вэ","haanaa bdagiin","hayg n haan be","Хаяг аа өгөөч","Хаана байрлдг вэ","delguuriin bairshil","haana baidgiin","Сайн байна уу хаягаа явуулаач"]},
+ {"topic":"shop-2","questions":["Утсны дугар","utsaa ogooch","утасны дугаараа","dugar hed ve","Утас хэд бэ","tanai utas hed we","holbogdoh utas","утсаа хэлээч"]},
+ {"topic":"shop-7","questions":["vne hed we","үнэ нь хэдийн","unee heleech","ямар үнэтэй вэ","хэдээр вэ","une hansh","загвар хэд вэ","deeliin une"]},
+ {"topic":"shop-8","questions":["бэлэн бгаа юму","belen bnuu","бэлэн байгаа юу","барааны үлдэгдэл","uldegdel","бэлэн дээл байна уу","stock","belen huwtsas"]},
+ {"topic":"shop-4","questions":["хэдэн цагаас онгойх юм","хэд хүртэл ажиллах вэ","hezee ongoih we","хэдээс хэд вэ","нямд ажиллах уу","heded haah ve","ажлын цаг","heden tsagaas"]},
+ {"topic":"sizes-1","questions":["razmr bnu","размераа мэдэхгүй","ямар размер","ymar razmer","хэмжээгээ мэдэхгүй","размерын хүснэгт","size chart","razmeraa songoh"]},
+ {"topic":"orders-1","questions":["захиалга өгий","zahialg ogii","WD4 авъя","MD5 avii","zahialya","захиалга өгмөөр байна","яаж захиалах вэ","zahialmaar"]},
+ {"topic":"orders-6","questions":["захиалга бэлэн үү","миний захиалга бэлэн болсон уу","zahialgiin yavts","захиалгын төлөв","minii zahialga","order status","захиалга гарсан уу","zahialga haana baina"]},
+ {"topic":"orders-4","questions":["hvrgelttei yu","Хүргэлт хидгүү","хүргэдэг үү","хүргүүлэх","hurgeltiin une","хүргэлтийн үнэ хэд","hurgelttei","орон нутагт хүргэлт бий юу"]},
+ {"topic":"orders-7","questions":["Буцаалт солилт яадаг вэ","butsaamaar","мөнгөө буцаах","солих буцаах нөхцөл","soliulj boloh uu","буцааж болох уу","буцаамаар","солиулж болох уу"]},
+ {"topic":"care-2","questions":["yaj ugaah we","хувцас яаж угаах вэ","угаах заавар","яаж угаах вэ"]},
+ {"kind":"catalog_link","questions":["zurgii n uzii","зураг үзье","зурагаа харуулаач","photo please","загварууд харъя","catalog"]}
+]

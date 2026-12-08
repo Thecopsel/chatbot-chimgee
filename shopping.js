@@ -37,16 +37,16 @@ export function catalogRequest(message, history = []) {
  const q=normalize(message),last=history.findLast(x=>x.role==='assistant');
  const photo=/\b(?:zurag\w*|zurg\w*|photo\w*|picture\w*|image\w*)\b/.test(q);
  const offered=photo && (/\bbi\b.*(?:yavuul|ilge)/.test(q) || /yavuulbal|yavuulya|ilgeevel|ilgeeval|ilgeey/.test(q));
- if(offered)return {mode:'local',responseVersion:7,kind:'image_help',suggestions:[],reply:'Одоогоор зураг доторх мэдээллийг уншиж чадахгүй. Загварын нэр эсвэл кодыг хэлж өгнө үү.'};
+ if(offered)return {mode:'local',responseVersion:8,kind:'image_help',suggestions:[],reply:'Зургаа явуулаад асуултаа хамт бичээрэй. Загвар тодорхойгүй бол ажилтанд шилжүүлэх хүсэлт илгээнэ.'};
  const view=/\b(?:uz\w*|har\w*|uzuul\w*|yavuul\w*|yvuul\w*|ugooch|ogooch|uguuch|please|plz|pls|pliz|send|show|see|bain\w*|bn)\b/.test(q) || /zur(?:ag|g)\w*(?:uz|har|yavuul)/.test(q);
  const catalog=/\b(?:katalog|catalog|lookbook)\b/.test(q);
  const model=/\b(?:zagvar\w*|baraa\w*|tsugluulga\w*)\b/.test(q);
  const bare=/^(?:zurag|zurgaa|zurgiig|photo|photos|picture|pictures|image|images)$/.test(q);
  const browse=/\b(?:uz\w*|harah|haray|harii|harya|haruul\w*|show|see)\b/.test(q);
  if(!(catalog || photo&&(view||bare) || model&&browse))return null;
- if(last?.topicId==='catalog:photos' && /neegdehgui|haragdahgui|achaallahgui/.test(q))return {mode:'local',responseVersion:7,kind:'catalog_link',topicId:'catalog:photos',suggestions:[],reply:'Холбоос нээгдэхгүй байна уу, эсвэл нээгдсэн хуудасны зураг ачаалахгүй байна уу?'};
+ if(last?.topicId==='catalog:photos' && /neegdehgui|haragdahgui|achaallahgui/.test(q))return {mode:'local',responseVersion:8,kind:'catalog_link',topicId:'catalog:photos',suggestions:[],reply:'Холбоос нээгдэхгүй байна уу, эсвэл нээгдсэн хуудасны зураг ачаалахгүй байна уу?'};
  const link=new URL('?view='+(/lookbook|tsugluulga/.test(q)?'lookbook':'shop'),publicStore().website).href;
- return {mode:'local',responseVersion:7,kind:'catalog_link',topicId:'catalog:photos',suggestions:[],reply:`Сайтын зурагтай каталогийг эндээс үзээрэй:\n${link}\nТаалагдсан загварын нэр эсвэл кодыг хэлж өгнө үү.`,...(last?.flow?.kind==='recommend'?{flow:{kind:'recommend',step:last.flow.step,data:{...last.flow.data}}}:{})};
+ return {mode:'local',responseVersion:8,kind:'catalog_link',topicId:'catalog:photos',suggestions:[],reply:`Сайтын зурагтай каталогийг эндээс үзээрэй:\n${link}\nТаалагдсан загварын нэр эсвэл кодыг хэлж өгнө үү.`,...(last?.flow?.kind==='recommend'?{flow:{kind:'recommend',step:last.flow.step,data:{...last.flow.data}}}:{})};
 }
 
 // Short, contextual turns: infer the shopping goal, then ask one useful question.

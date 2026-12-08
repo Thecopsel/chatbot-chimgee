@@ -1,3 +1,4 @@
+import { normalize, registerKnownWords } from './language.js';
 import { adviceAnswer } from './shopping-advice.js';
 import { requestFlow } from './service-flow.js';
 import { shoppingIntent, shoppingDialog, catalogRequest } from './shopping.js';
@@ -5,14 +6,15 @@ import { detailAccepted, freshReply } from './conversation.js';
 import { categories as libraryCategories, topics as libraryTopics } from './data/knowledge.js';
 import { shopAnswer, shopCategories, publicStore } from './data/shop.js';
 
+registerKnownWords([...libraryTopics.flatMap(t=>[t.title,...t.aliases]),...libraryCategories.flatMap(c=>[c.title,...c.aliases])]);
+
 const generalEnabled = publicStore().generalKnowledgeEnabled === true;
 const topics = libraryTopics.filter(topic => generalEnabled || topic.shop);
 const categories = libraryCategories.filter(category => topics.some(topic => topic.category === category.id));
 const hiddenTopics = libraryTopics.filter(topic => !generalEnabled && !topic.shop);
 
 
-const transliteration = { а:'a', б:'b', в:'v', г:'g', д:'d', е:'e', ё:'yo', ж:'j', з:'z', и:'i', й:'i', к:'k', л:'l', м:'m', н:'n', о:'o', ө:'o', п:'p', р:'r', с:'s', т:'t', у:'u', ү:'u', ф:'f', х:'h', ц:'ts', ч:'ch', ш:'sh', щ:'sh', ъ:'', ы:'y', ь:'', э:'e', ю:'yu', я:'ya' };
-export const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[а-яёөү]/g, letter => transliteration[letter]).replace(/w/g, 'v').replace(/kh/g, 'h').replace(/[^a-z0-9%]+/g, ' ').trim().replace(/\s+/g, ' ');
+export { normalize } from './language.js';
 const stop = new Set('vee veee bnu bn bgaa yuma yum yuum uuu yu ve be yaj bi nadad tuhai gej boloh bol bas baina bna ogooch uguuch hiih hii yah baina uu u ii iin yn nii niiig iig bolon ba n tuunii'.split(' '));
 const tokens = text => normalize(text).split(' ').filter(token => token && !stop.has(token));
 const hiddenNames = new Set([...hiddenTopics.map(topic => normalize(topic.title)), ...libraryCategories.filter(category => !categories.includes(category)).map(category => normalize(category.title))]);
@@ -208,6 +210,7 @@ function baseAnswer(message, history = []) {
     const activeScore = Math.max(0, ...labels.map(item => score(message, item.labels) + 4));
     if (hiddenScore > activeScore) return outOfScope();
   }
+  if(/\bune tsene\b/.test(query)&&!/deel|huvtsas|baraa/.test(query))return outOfScope();
   const commerceIntents = [
     [/^(?=.*\b(?:hurgelt|hurgeltiin|hurgelttei|hurguuleh|delivery)\b)(?=.*\b(?:une|uniin|unetei|price)\b)/, 'orders-4'],
     [/\b(?:une|uniin|unetei|price)\b|\b(?:zagvar|zagwar|deel|deeliin)\b.*\b(?:hed|heden)\b/, 'shop-7'],
@@ -267,6 +270,8 @@ function rawAnswer(message, history = []) {
   if (photos) return photos;
   const request = requestFlow(message, history);
   if (request) return request;
+  const contactQuery=normalize(message);
+  if(/\b(?:hayag|bairshil|haana baidag)\b/.test(contactQuery)&&/\b(?:utas|dugaar|phone)\b/.test(contactQuery)&&!/facebook|battery|hacked/.test(contactQuery))return make(`📍 ${publicStore().address}\nЧимгээ · ${publicStore().phone} 📞`,[],'answer',{topicId:'shop-3'});
   const dialog = (!topicByTitle.has(normalize(message)) || lastAssistantMessage(history)?.flow?.kind==='recommend') && shoppingDialog(message, history);
   if (dialog) return dialog;
   const advice = adviceAnswer(message, history);
@@ -281,8 +286,9 @@ function rawAnswer(message, history = []) {
     if (previous) return topicAnswer(previous, true);
   }
   if (lastAssistantMessage(history)?.detailOffered && /^(?:ugui|no|hereggui|bolyo)$/.test(query)) return make('За. 😊 Өөр юугаар туслах вэ?', [], 'conversation');
-  if (/^(?:sain (?:baina )?uu|sain bainuu|sain bnu|snu|sn uu|hi|hello|mendchilgee|ugluunii mend|udriin mend|oroin mend)(?:\s|$)/.test(query)) {
-    const rest = message.replace(/^(?:сайн (?:байна )?уу|сайн бну|сну|sain (?:baina )?uu|sain bainuu|sain bnu|snu|sn uu|hi|hello|мэндчилгээ|өглөөний мэнд|өдрийн мэнд|оройн мэнд)[!.,?\s]*/i, '').trim();
+  if (/^(?:sain\s*(?:baina\s*)?uu|sainu|sain bainuu|sain bnu|snu|sn uu|hi|hello|mendchilgee|ugluunii mend|udriin mend|oroin mend)(?:\s|$)/.test(query)) {
+    const words=[...message.matchAll(/\S+/g)];let rest=message;
+    for(let count=Math.min(4,words.length);count>=1;count--){const end=words[count-1].index+words[count-1][0].length;if(/^(?:sain (?:baina )?uu|sain bnu|sn uu|hi|hello|mendchilgee|ugluunii mend|udriin mend|oroin mend)$/.test(normalize(message.slice(0,end)))){rest=message.slice(end).trim();break;}}
     if (rest && normalize(rest) !== query) {
       const result = answer(rest, history);
       return { ...result, reply: `Сайн байна уу! 😊 ${result.reply}` };
@@ -291,13 +297,14 @@ function rawAnswer(message, history = []) {
   }
   if (/^(?:chi hun|chi bot)/.test(query)) return make('Би Chimeg Fashion-ийн автомат туслах. Дээл, размер, захиалгын мэдээллээр тусална.', [], 'identity');
   if (/^(?:chi hen|ta hen|tanii ner|chinii ner|uuriiguu tanilts|ooriigoo tanilts|uuriinhuu talaar|oorinhoo talaar|chi bot|chi hun|yu hiij chad|chi yu hiij chad)/.test(query)) return make(`${intro}\n\nЮугаар туслах вэ?`, [], 'identity');
+  if (/\b(?:utas|dugaar|phone)\b/.test(query)&&/holbogdoh/.test(query)&&!/ajiltan|operator|huntei|zai|battery|facebook|sergee|hacked/.test(query))return topicAnswer(topics.find(t=>t.id==='shop-2'));
   if (/\b(?:ajiltan|operator|hun tei|huntei|zuvluh|holboh|holbogdoh)\b/.test(query) || (lastAssistantMessage(history)?.topicId === 'shop-6' && /hurgelt|tulbur|zahialg|razmer|hemje|zasvar|oyodol/.test(query))) return contactAnswer(message, history);
   if (['za', 'zaa', 'ok', 'okay', 'oilgoloo', 'oilgomjtoi', 'tiim', 'tegii', 'bolno'].includes(query)) {
     const prior = priorTopic(history);
     const prompts = { 'shop-2': 'Өөр юуг тодруулахад тань туслах вэ?', 'shop-3': 'Та ажиллах цагийг нь мөн мэдэхийг хүсэж байна уу?', 'shop-6': 'Та ямар асуудлаар ажилтантай ярилцахыг хүсэж байна вэ?' };
     return make(prompts[prior?.id] || 'За. 😊 Өөр юугаар туслах вэ?', [], 'conversation', prior ? { topicId: prior.id } : {});
   }
-  if (['oortoo', 'oortoo avna', 'oortoo huvtsas', 'uurtuu', 'uurtuu avna', 'uurtuu huvtsas', 'belgend', 'belegend', 'belgiin', 'belen huvtsas'].includes(query)) return make('Эмэгтэй, эрэгтэй эсвэл хүүхдийн хувцас сонирхож байна уу?', ['Эмэгтэй дээл сонгох', 'Эрэгтэй дээл сонгох', 'Хүүхдийн дээл сонгох'], 'conversation', { topicId: 'conversation:shopping' });
+  if (['oortoo', 'oortoo avna', 'oortoo huvtsas', 'uurtuu', 'uurtuu avna', 'uurtuu huvtsas', 'belgend', 'belegend', 'belgiin'].includes(query)) return make('Эмэгтэй, эрэгтэй эсвэл хүүхдийн хувцас сонирхож байна уу?', ['Эмэгтэй дээл сонгох', 'Эрэгтэй дээл сонгох', 'Хүүхдийн дээл сонгох'], 'conversation', { topicId: 'conversation:shopping' });
   if (lastAssistantMessage(history)?.topicId === 'conversation:shopping') {
     const target = /emegtei/.test(query) ? 'clothes-2' : /eregtei/.test(query) ? 'clothes-3' : /huuhed|huuhdiin/.test(query) ? 'clothes-4' : null;
     if (target) return topicAnswer(topics.find(topic => topic.id === target));

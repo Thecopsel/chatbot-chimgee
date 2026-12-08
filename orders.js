@@ -1,3 +1,5 @@
+import {checkPageAccess} from './page-access-check.js';
+import storeConfig from './data/store.json' with {type:'json'};
 // Public request form + private customer receipts + authenticated merchant operations.
 // This service records requests, never charges money or invents confirmed stock/prices.
 const TTL = 90 * 24 * 60 * 60 * 1000;
@@ -116,6 +118,7 @@ export async function handleOrderApi(request,env){
  }
  const staff=staffPath?await session(request,'staff',env.META_APP_SECRET):null;
  if(staffPath && !staff)return json(401,{error:'Эхлээд нэвтэрнэ үү.'});
+ if(path==='/api/staff/orders/messenger-check'&&request.method==='GET')return json(200,await checkPageAccess(env,storeConfig.pageId,'100085347003318'));
  if(path==='/api/staff/orders/logout' && request.method==='POST')return json(200,{authenticated:false},cookie('staff','',url,true));
  const customer=!staffPath?await session(request,'customer',env.META_APP_SECRET):null;
  if(path==='/api/orders/session' && request.method==='GET'){

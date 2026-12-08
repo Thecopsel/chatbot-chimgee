@@ -24,6 +24,12 @@ const mf = new Miniflare(convertV4MiniflareOptions({
         assert.equal(request.headers.get('Authorization'), 'Bearer local-test-page');
         return Response.json({ data: [{ id: '100228752830527_777', message: 'Тестийн торгон дээл. Цэнхэр өнгө.\nҮнэ 250000₮.', created_time: '2026-11-30T10:00:00Z' }] });
       }
+      const path=new URL(request.url).pathname;
+      if(path.endsWith('/subscribed_apps'))return Response.json({data:[{name:'Test chatbot',subscribed_fields:['messages']}]});
+      if(path.endsWith('/conversations')){assert.equal(new URL(request.url).searchParams.get('fields'),'id');return Response.json({data:[{id:'private-audit-conversation'}]});}
+      if(path.endsWith('/messages')){assert.equal(new URL(request.url).searchParams.get('fields'),'id');return Response.json({data:[{id:'private-audit-message'}]});}
+      if(path==='/v23.0/100085347003318')return Response.json({error:{code:100}},{status:400});
+      if(path==='/v23.0/100228752830527')return Response.json({about:'Public Page description',phone:'99129016'});
       assert.equal(new URL(request.url).pathname, '/v23.0/me');
       assert.ok(new URL(request.url).searchParams.get('appsecret_proof'));
       return Response.json({ id: '100228752830527' });
@@ -104,6 +110,8 @@ try {
   assert.equal((await mf.dispatchFetch('https://example.test/api/staff/orders')).status,401);
   const staffLogin=await mf.dispatchFetch('https://example.test/api/staff/orders/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test'},body:JSON.stringify({key:'runtime-test-merchant-key'})});
   assert.equal(staffLogin.status,200);const staffCookie=staffLogin.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await mf.dispatchFetch('https://example.test/api/staff/orders/messenger-check')).status,401);
+  const auditResponse=await mf.dispatchFetch('https://example.test/api/staff/orders/messenger-check',{headers:{Cookie:staffCookie}});assert.equal(auditResponse.status,200);const audit=await auditResponse.json();assert.equal(audit.privateAccess.messageMetadata.state,'available');assert.equal(audit.privateMessageTextRead,false);assert.doesNotMatch(JSON.stringify(audit),/private-audit-conversation|private-audit-message/);
   const updateOrder=await mf.dispatchFetch('https://example.test/api/staff/orders/'+saved.reference,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.test',Cookie:staffCookie},body:JSON.stringify({status:'confirmed',quotePrice:150000,statusNote:'Confirmed in local test'})});
   assert.equal(updateOrder.status,200);
   const receiptOrder=await mf.dispatchFetch('https://example.test/api/orders/'+saved.reference,{headers:{'X-Order-Receipt':orderInput.receiptToken}});

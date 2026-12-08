@@ -1,9 +1,11 @@
+import { normalize } from './language.js';
 import { parse } from 'acorn';
 
 // Parse data literals only. Never execute site JavaScript or evaluate expressions.
 export function codesIn(value) {
- return [...new Set([...String(value).replace(/https?:\/\/\S+/gi,'').matchAll(/(?:^|[^\p{L}\p{N}])([a-z]{1,6}[-_]?\d{1,8})(?![\p{L}\p{N}])/giu)].map(m=>m[1].toUpperCase()))];
+ return [...new Set([...String(value).normalize('NFKC').replace(/https?:\/\/\S+/gi,'').matchAll(/(?:^|[^\p{L}\p{N}])([a-z]{1,6}[-_]?\d{1,8})(?![\p{L}\p{N}])/giu)].map(m=>m[1].toUpperCase()))];
 }
+export function mentionsProductCode(value){return codesIn(value).length>0||/(?:^|[^\p{L}\p{N}])[A-Za-zА-Яа-яёөүӨҮ]{1,6}[ _-]*\d{1,8}(?:ийн|ын|ний|ны|iin|yn|nii|iig)?(?![\p{L}\p{N}])/iu.test(String(value).normalize('NFKC'));}
 const scalar=v=>typeof v==='string'?v.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,1800):typeof v==='number'&&Number.isFinite(v)?String(v):'';
 const first=(obj,keys)=>keys.map(k=>scalar(obj[k])).find(Boolean)||'';
 export function productPageUrl(code) {return 'https://chatbot-chimgee.anarbayr444.workers.dev/products/'+encodeURIComponent(code);}
@@ -81,20 +83,27 @@ export function productReply(message,history,docs){
  const last=history.findLast(t=>t.role==='assistant');
  const explicit=codesIn(message);
  const prior=last?.topicId?.startsWith('product:')?last.topicId.slice(8):null;
- const follow=/^(?:тийм|tiim|yes|үнэ|une|размер|razmer|size|өнгө|ungu|ongo|материал|material|үлдэгдэл|uldegdel|бэлэн|belen|дэлгэрэнгүй)/i.test(message.trim());
- const code=explicit.length===1?explicit[0]:!explicit.length&&follow?prior:null;
+ const query=normalize(message);
+ const follow=/^(?:tiim|yes|une|hed|razmer|size|ongo|ungu|material|uldegdel|belen|delgerengui|archil|care|zurag|zurg|photo|image)/i.test(query);
+ const known=docs.filter(d=>d.productCode).filter(d=>{
+  const parts=/^([A-Z]+)([-_]?)(\d+)$/i.exec(d.productCode);if(!parts)return false;
+  const pattern='(?:^|[^\\p{L}\\p{N}])'+normalize(parts[1])+'\\s*'+parts[2]+'\\s*'+parts[3]+'(?:iin|yn|nii|iig)?(?![\\p{L}\\p{N}])';
+  return new RegExp(pattern,'iu').test(query);
+ });
+ const code=explicit.length===1?explicit[0]:!explicit.length&&known.length===1?known[0].productCode:!explicit.length&&follow?prior:null;
  if(!code)return null;
  const product=docs.find(d=>d.productCode===code);
  if(!product)return {mode:'local',responseVersion:8,kind:'website_unavailable',topicId:`product:${code}`,suggestions:[],reply:`${code} кодын баталгаатай мэдээлэл сайтаас одоогоор олдсонгүй. Чимгээ · 9912 9016.`,requestHandover:true};
  if(product.provisional)return {mode:'local',responseVersion:8,kind:'website_unavailable',topicId:`product:${code}`,suggestions:[],reply:`${code} кодын мэдээлэл сайт дээр жишиг гэж тэмдэглэгдсэн байна. Чимгээ · 9912 9016-д баталгаажуулна уу.`,requestHandover:true};
  const productUrl=product.url||productPageUrl(code);
- const detailed=last?.detailOffered&&/^(тийм|tiim|yes|дэлгэрэнгүй)/i.test(message.trim());
+ const detailed=/\bdelgerengui\b/.test(query)||last?.detailOffered&&/^(tiim|yes)/i.test(query);
  const lines=product.text.split('\n');
- let wanted=/размер|razmer|size|hemjee|хэмжээ/i.test(message)?/^(Размер|[^:]+: \d+ ширхэг)/:/өнгө|ungu|ongo|color/i.test(message)?/^Өнгө/:/материал|material|fabric/i.test(message)?/^Материал/:/арчил|care/i.test(message)?/^Арчилгаа/:/үлдэгдэл|бэлэн|belen|uldegdel|stock/i.test(message)?/^(Нийт үлдэгдэл|Бэлэн байдал|[^:]+: \d+ ширхэг)/:/үнэ|une|hed|price/i.test(message)?/^Үнэ/:/^(Үнэ|Размер|Нийт үлдэгдэл|Бэлэн байдал)/;
+ let wanted=/razmer|size|hemje/.test(query)?/^(Размер|[^:]+: \d+ ширхэг)/:/ongo|ungu|color/.test(query)?/^Өнгө/:/material|fabric/.test(query)?/^Материал/:/archil|care/.test(query)?/^Арчилгаа/:/uldegdel|belen|stock/.test(query)?/^(Нийт үлдэгдэл|Бэлэн байдал|[^:]+: \d+ ширхэг)/:/une|hed|price/.test(query)?/^Үнэ/:/^(Үнэ|Размер|Нийт үлдэгдэл|Бэлэн байдал)/;
+ const photo=/zurag|zurg|photo|image/.test(query);
  const details=lines.slice(1).filter(l=>wanted.test(l));
- const body=detailed?lines: [lines[0],...(details.length?details:['Энэ мэдээлэл сайтад тодорхой бичигдээгүй байна. Чимгээ · 9912 9016.'])];
- const missing=!detailed&&!details.length;
- const detailOffered=!missing&&!detailed&&lines.some(l=>!body.includes(l));
+ const body=photo?[lines[0],'Загварын зураг.']:detailed?lines: [lines[0],...(details.length?details:['Энэ мэдээлэл сайтад тодорхой бичигдээгүй байна. Чимгээ · 9912 9016.'])];
+ const missing=!photo&&!detailed&&!details.length;
+ const detailOffered=!photo&&!missing&&!detailed&&lines.some(l=>!body.includes(l));
  return {mode:'local',responseVersion:8,kind:'website',topicId:`product:${code}`,suggestions:[],...(product.imageUrl?{imageUrl:product.imageUrl}:{}),...(product.productId?{productId:product.productId}:{}),productUrl,...(missing?{requestHandover:true}:{}),...(detailOffered?{detailOffered:true}:{}),reply:body.join('\n')+`\n${productUrl}`+(detailOffered?'\nДэлгэрэнгүй мэдээлэл авах уу?':'')};
 }
 

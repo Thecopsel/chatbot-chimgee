@@ -91,7 +91,8 @@ export function productReply(message,history,docs){
  const explicit=codesIn(message);
  const prior=last?.topicId?.startsWith('product:')?last.topicId.slice(8):null;
  const query=normalize(message);
- const follow=/^(?:(?:xxxs|xxs|xs|s|m|l|xl|xxl|xxxl)(?:\s|$)|tiim|yes|une|hed|razmer|size|ongo|ungu|material|uldegdel|belen|delgerengui|archil|care|zurag|zurg|photo|image)/i.test(query);
+ const availability=/\b(?:baigaa|bnu|baina)\b/.test(query)&&!/une|price|hed|material|archil|operator|ajiltan|hun /.test(query);
+ const follow=/^(?:(?:xxxs|xxs|xs|s|m|l|xl|xxl|xxxl)(?:\s|$)|tiim|yes|une|hed|razmer|size|ongo|ungu|material|uldegdel|belen|delgerengui|archil|care|zurag|zurg|photo|image)/i.test(query)||Boolean(prior)&&/^(?:(?:ene|ter) (?:hed|une)|(?:baigaa|bnu|baina)(?: |$))/.test(query);
  const known=docs.filter(d=>d.productCode).filter(d=>{
   const parts=/^([A-Z]+)([-_]?)(\d+)$/i.exec(d.productCode);if(!parts)return false;
   const pattern='(?:^|[^\\p{L}\\p{N}])'+normalize(parts[1])+'\\s*'+parts[2]+'\\s*'+parts[3]+'(?:iin|yn|nii|iig)?(?![\\p{L}\\p{N}])';
@@ -106,7 +107,7 @@ export function productReply(message,history,docs){
  const detailed=/\bdelgerengui\b/.test(query)||last?.detailOffered&&/^(tiim|yes)/i.test(query);
  const lines=displayProductText(product.text).split('\n');
  const size=/(?:^|\s)(xxxs|xxs|xs|s|m|l|xl|xxl|xxxl)(?=$|\s)/i.exec(query)?.[1]?.toUpperCase();
- const inventory=/uldegdel|belen|stock/.test(query)||Boolean(size)&&!/une|price|hed|material|ongo|ungu|care|archil/.test(query);
+ const inventory=/uldegdel|belen|stock/.test(query)||availability||Boolean(size)&&!/une|price|hed|material|ongo|ungu|care|archil/.test(query);
 
  let wanted=inventory?/^(?:Нийт үлдэгдэл|Бэлэн байдал)|:\s*\d+ ширхэг$/:/razmer|size|hemje/.test(query)?/^Размер/:/ongo|ungu|color/.test(query)?/^Өнгө/:/material|fabric/.test(query)?/^Материал/:/archil|care/.test(query)?/^Арчилгаа/:/une|hed|price/.test(query)?/^Үнэ/:/^(Үнэ|Размер|Нийт үлдэгдэл|Бэлэн байдал)/;
  const photo=/zurag|zurg|photo|image/.test(query);

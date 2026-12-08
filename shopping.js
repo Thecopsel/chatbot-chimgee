@@ -38,7 +38,7 @@ export function catalogRequest(message, history = []) {
  const photo=/\b(?:zurag\w*|zurg\w*|photo\w*|picture\w*|image\w*)\b/.test(q);
  const offered=photo && (/\bbi\b.*(?:yavuul|ilge)/.test(q) || /yavuulbal|yavuulya|ilgeevel|ilgeeval|ilgeey/.test(q));
  if(offered)return {mode:'local',responseVersion:8,kind:'image_help',suggestions:[],reply:'Зургаа явуулаад асуултаа хамт бичээрэй. Загвар тодорхойгүй бол ажилтанд шилжүүлэх хүсэлт илгээнэ.'};
- const view=/\b(?:uz\w*|har\w*|uzuul\w*|yavuul\w*|yvuul\w*|ugooch|ogooch|uguuch|please|plz|pls|pliz|send|show|see|bain\w*|bn)\b/.test(q) || /zur(?:ag|g)\w*(?:uz|har|yavuul)/.test(q);
+ const view=/\b(?:uz\w*|har\w*|uzuul\w*|yavuul\w*|yvuul\w*|bnu\w*|ugooch|ogooch|uguuch|please|plz|pls|pliz|send|show|see|bain\w*|bn)\b/.test(q) || /zur(?:ag|g)\w*(?:uz|har|yavuul)/.test(q);
  const catalog=/\b(?:katalog|catalog|lookbook)\b/.test(q);
  const model=/\b(?:zagvar\w*|baraa\w*|tsugluulga\w*)\b/.test(q);
  const bare=/^(?:zurag|zurgaa|zurgiig|photo|photos|picture|pictures|image|images)$/.test(q);
@@ -58,7 +58,7 @@ export function shoppingDialog(message,history=[]) {
   const data={...(f?.data||{})};delete data.budget;
   if(data.gender && data.occasion)return result('Танд тохирох өөр сонголт харъя. Ямар төсөвт багтаахыг хүсэж байна вэ?','budget',data);
  }
- if(/\b(?:hayag\w*|hayg|hyg|hyag|bairshil\w*|utas\w*|holboo\w*|zahialg\w*|hurgelt\w*|tulbur\w*|butsaah|solih|ajillah|operator|ezen)\b/.test(q))return null;
+ if(/\b(?:hayag\w*|hayg|hyg|hyag|bairshil\w*|utas\w*|holboo\w*|zahialg\w*|hurgelt\w*|tulbur\w*|butsaah|solih|ajillah|neelttei|huvaari|tsag\w*|operator|ezen)\b/.test(q))return null;
  if(/^(?:za )?bayar(?:lalaa|rlalaa|laa)|^thank|^(?:sain|hi|hello|bayartai|bye)(?: |$)/.test(q))return null;
  if(last?.detailOffered && /^(?:tiim|tegii|delgerengui|ugui|no)$/.test(q))return null;
  if(/^(?:bolih|bolyo|tses|menu|home)$/.test(q))return null;

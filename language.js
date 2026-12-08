@@ -1,7 +1,9 @@
+import {wordVariants,joinedPhrases} from './data/writing-variants.js';
 // Bounded retail-language normalization. Product codes and numbers are never fuzzy-corrected.
 const alphabet={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'yo',ж:'j',з:'z',и:'i',й:'i',к:'k',л:'l',м:'m',н:'n',о:'o',ө:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ү:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sh',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'};
-const variants={sainbnuu:'sain uu',snbnu:'sain uu',snbnuu:'sain uu',bainuu:'baina uu',bainauu:'baina uu',udriinmend:'udriin mend',ugluuniimend:'ugluunii mend',oroinmend:'oroin mend',zahialya:'zahialya',hayg:'hayag',hyag:'hayag',hyg:'hayag',haanaa:'haana',bdag:'baidag',bdagiin:'baidag',bdiin:'baidag',baidgiin:'baidag',baidgiim:'baidag',dugar:'dugaar',dugr:'dugaar',utsny:'utas',utasny:'utas',utsnii:'utas',vne:'une',hvrgelt:'hurgelt',hvrgelttei:'hurgelttei',razmr:'razmer',razmir:'razmer',zahialg:'zahialga',zahialii:'zahialya',zahialiy:'zahialya',zahialay:'zahialya',sainuu:'sain uu',sainu:'sain uu',sainbainuu:'sain baina uu',snu:'sain uu',bnuu:'bnu',tutmiin:'tutam',tutmynh:'tutam',ongoihoor:'ongoih'};
-const vocabulary=['belen','uldegdel','hayag','hurgelt','zahialga','razmer','hemjee','dugaar','material','emegtei','eregtei','huuhdiin','torgon','nimgen','hunnu','zagvar','huvtsas','bairshil','ajillah','ongoih','delguur','butsaalt','butsaah','solilt','solih','tulbur','daavuu','oyodol','archilgaa','ugaah'];
+const variants={...wordVariants,sainbnuu:'sain uu',snbnu:'sain uu',snbnuu:'sain uu',bainuu:'baina uu',bainauu:'baina uu',udriinmend:'udriin mend',ugluuniimend:'ugluunii mend',oroinmend:'oroin mend',zahialya:'zahialya',hayg:'hayag',hyag:'hayag',hyg:'hayag',haanaa:'haana',bdag:'baidag',bdagiin:'baidag',bdiin:'baidag',baidgiin:'baidag',baidgiim:'baidag',dugar:'dugaar',dugr:'dugaar',utsny:'utas',utasny:'utas',utsnii:'utas',vne:'une',hvrgelt:'hurgelt',hvrgelttei:'hurgelttei',razmr:'razmer',razmir:'razmer',zahialg:'zahialga',zahialii:'zahialya',zahialiy:'zahialya',zahialay:'zahialya',sainuu:'sain uu',sainu:'sain uu',sainbainuu:'sain baina uu',snu:'sain uu',bnuu:'bnu',tutmiin:'tutam',tutmynh:'tutam',ongoihoor:'ongoih'};
+const joined=new Map(joinedPhrases.map(phrase=>[phrase.replace(/ /g,''),phrase]));
+const vocabulary=['utas','unee','belen','uldegdel','hayag','hurgelt','zahialga','razmer','hemjee','dugaar','material','emegtei','eregtei','huuhdiin','torgon','nimgen','hunnu','zagvar','huvtsas','bairshil','ajillah','ongoih','delguur','butsaalt','butsaah','solilt','solih','tulbur','daavuu','oyodol','archilgaa','ugaah'];
 const exact=new Set(vocabulary);
 const known=new Set(['zaavar','zasvar']);
 export function registerKnownWords(texts){for(const text of texts)for(const word of text.normalize('NFKC').toLowerCase().replace(/[а-яёөү]/g,c=>alphabet[c]).replace(/w/g,'v').replace(/kh/g,'h').split(/[^a-z0-9%]+/))if(word)known.add(word);memo.clear();}
@@ -12,7 +14,9 @@ function oneEdit(a,b){
 }
 const memo=new Map();
 function word(value){
+ if(joined.has(value))return joined.get(value).split(' ').map(word).join(' ');
  if(variants[value])return variants[value];
+ if(!/\d/.test(value)){const folded=value.replace(/([a-z])\1{2,}/g,'$1$1');if(folded!==value){if(variants[folded]||exact.has(folded)||known.has(folded))return word(folded);const candidates=vocabulary.filter(v=>oneEdit(folded,v));if(candidates.length===1)return candidates[0];}}
  if(value.length<5||/\d/.test(value)||exact.has(value)||known.has(value))return value;
  if(memo.has(value))return memo.get(value);
  const matches=vocabulary.filter(v=>oneEdit(value,v));

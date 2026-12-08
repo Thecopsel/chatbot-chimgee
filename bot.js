@@ -1,3 +1,4 @@
+import {faqTopic} from './faq-index.js';
 import {conversationReply} from './dialogue.js';
 import { normalize, registerKnownWords } from './language.js';
 import { adviceAnswer } from './shopping-advice.js';
@@ -291,7 +292,7 @@ function rawAnswer(message, history = []) {
   }
   if (lastAssistantMessage(history)?.detailOffered && /^(?:ugui|no|hereggui|bolyo)$/.test(query)) return make('За. 😊 Өөр юугаар туслах вэ?', [], 'conversation');
   if (/^(?:sain\s*(?:baina\s*)?uu|sainu|sain bainuu|sain bnu|snu|sn uu|hi|hello|mendchilgee|ugluunii mend|udriin mend|oroin mend)(?:\s|$)/.test(query)) {
-    const words=[...message.matchAll(/\S+/g)];let rest=message;
+    const words=[...message.matchAll(/[\p{L}\p{N}]+[^\p{L}\p{N}]*/gu)];let rest=message;
     for(let count=Math.min(4,words.length);count>=1;count--){const end=words[count-1].index+words[count-1][0].length;if(/^(?:sain (?:baina )?uu|sain bnu|sn uu|hi|hello|mendchilgee|ugluunii mend|udriin mend|oroin mend)$/.test(normalize(message.slice(0,end)))){rest=message.slice(end).trim();break;}}
     if (rest && normalize(rest) !== query) {
       const result = answer(rest, history);
@@ -316,6 +317,8 @@ function rawAnswer(message, history = []) {
   if (/^(?:bayartai|bye|goodbye|saikhan amraarai|saihan amraarai)$/.test(query)) return make('Баяртай! Сайхан өдөр өнгөрүүлээрэй. 🌿', [], 'farewell');
   if (/^(?:oilgosongui|oilgohgui baina|oilgohgui|yu gesen ug ve)$/.test(query)) return make('Аль хэсгийг нь тодруулж тайлбарлах вэ?', [], 'clarification');
   if (/^(?:yamar bain|sonin yu|sain biz|yu baina)/.test(query)) return make('Сайн байна, баярлалаа! 😊 Танд туслахад бэлэн байна. Та ямар хувцас сонирхож байна вэ?', [], 'conversation');
+  const matchedFaq=faqTopic(message);
+  if(matchedFaq && matchedFaq!=='shop-6') return topicAnswer(topics.find(t=>t.id===matchedFaq));
   return baseAnswer(message, history);
 }
 

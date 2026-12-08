@@ -1,0 +1,11 @@
+# Deterministic retail spelling coverage
+
+The FAQ spelling dataset covers 80 reviewed shop topics, with 770 seed questions and keyword phrases and 5,390 labelled examples. Seven forms are retained for each seed: original, Latin transliteration, mixed Cyrillic/Latin, controlled abbreviations, joined words, a repeated letter and an adjacent-letter typo. Forms can coincide when a transformation does not apply; these are **not 5,390 unique natural questions**. Runtime indexing deduplicates them to 2,127 normalized keys.
+
+These are synthetic language fixtures, not exported customer conversations, externally researched customer statistics, or new business facts. Existing reviewed short/detailed answers remain the source. Price, stock and commercial conditions still require verified official website data.
+
+`node scripts/build-faq-variants.mjs` reproducibly rebuilds `data/faq-variants.json`. `faq-index.js` constructs an exact normalized lookup once, keeping canonical spellings ahead of generated errors. Keys shared by different topics are rejected rather than guessed. Lookup does not add thousands of aliases to the per-message fuzzy scoring loop. Photos, staff requests, purchasing and active guided conversations retain their context-aware routes; a FAQ index label is not a requirement to bypass those routes.
+
+Normalization uses bounded retail vocabulary and known words. It handles frequent abbreviations and selected joined phrases, without splitting arbitrary unknown strings. Valid long vowels are retained; repeated letters are folded only when a known candidate exists. Numeric identities are never fuzzy matched. Product identity extraction continues to reject nonexistent codes rather than selecting a nearby SKU. Bare availability queries without a product do not invent stock.
+
+Validation: all 5,390 labelled examples resolve to their expected topic in the index. End-to-end tests separately cover 28 troublesome joined, mixed, abbreviated, repeated, colloquial and misspelled queries, alongside the prior 90-question corpus, contextual product queries, handover and numeric protections. Native workerd checks exercise Messenger delivery with mocked Meta calls; they do not send test messages to customers.

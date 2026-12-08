@@ -74,6 +74,7 @@ async function customerAnswer(message, history, env, messenger = false) {
     const {serviceAction, requestHandover, ...safe}=base;
     return {...safe,reply:'Хүсэлтийг бүртгүүлэх бол манай Page-ийн Messenger-ээр бичээрэй, эсвэл 9912 9016-д холбогдоорой. Одоогоор хүсэлт илгээгдээгүй.'};
   }
+  if(base.requestHandover)return base;
   if (!['order_link','request_flow'].includes(base.kind) && (mentionsProductCode(message) || history.findLast(t=>t.role==='assistant')?.topicId?.startsWith('product:'))) {
     const product = await answerWithWebsite(message, history, base, env);
     if (['website','website_unavailable'].includes(product.kind)) return freshReply(product,history);

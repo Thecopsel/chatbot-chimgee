@@ -51,3 +51,5 @@ test('short topic replies ask at most one question and explicit detail remains a
  }
  const short=answer('Дээлийн загварууд'),full=answer('дэлгэрэнгүй',[assistantTurn(short)]);assert.ok(full.reply.length>short.reply.length);
 });
+
+test('punctuation stays with closing quotation marks and emphatic runs',()=>{assert.equal(formatText('Тэр «Болох уу?» гэж асуув. Тэгье!!!'),'Тэр «Болох уу?» гэж асуув. Тэгье!!!');});

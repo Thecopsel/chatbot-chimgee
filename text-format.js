@@ -6,7 +6,7 @@ export function formatText(value,{compact=false}={}){
  let marker='\ue000LINK';while(text.includes(marker))marker+='X';
  const urls=[];text=text.replace(/https?:\/\/[^\s<>]+/gi,url=>marker+(urls.push(url)-1)+'\ue001');
  text=text.replace(/\*\*([^\n]+?)\*\*/g,'$1').replace(/^\s*#{1,6}\s+/gm,'');
- text=text.split('\n').map(line=>line.replace(/[^\S\n]+/g,' ').trim().replace(/ +([,;:!?])/g,'$1').replace(/([,:;!?])(?=\S)/g,(match,mark,offset,line)=>/\d/.test(line[offset-1]||'')&&/\d/.test(line[offset+1]||'')?mark:mark+' ')).join('\n');
+ text=text.split('\n').map(line=>line.replace(/[^\S\n]+/g,' ').trim().replace(/ +([,;:!?])/g,'$1').replace(/([,:;!?])(?=\S)/g,(match,mark,offset,line)=>/[,:;!?\)\]”’»}]/.test(line[offset+1]||'')||mark!==':'&&/["']/.test(line[offset+1]||'')||/\d/.test(line[offset-1]||'')&&/\d/.test(line[offset+1]||'')?mark:mark+' ')).join('\n');
  text=text.replace(new RegExp('([^\n]) *('+marker+'\\d+\ue001)(?=\n|$)','g'),'$1\n$2');
  text=text.replace(/\n{3,}/g,'\n\n').trim();
  if(compact)text=text.replace(/\n\n/g,'\n');

@@ -96,7 +96,7 @@ form.addEventListener('submit', async event => {
     }
     status.textContent = '● Мэдээллийн сан';
     showSuggestions(data.suggestions || ['Цэс']);
-    history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply.slice(0, 4000), choices: data.suggestions || [], ...(data.topicId ? { topicId: data.topicId } : {}), ...(data.detailOffered ? {detailOffered:true} : {}), ...(data.flow ? {flow:data.flow} : {}) }].slice(-12);
+    history = [...history, { role: 'user', content: message }, { role: 'assistant', content: data.reply.slice(0, 4000), choices: data.suggestions || [], ...(data.topicId ? { topicId: data.topicId } : {}), ...(data.detailOffered ? {detailOffered:true} : {}), ...(data.sourceQuery?{sourceQuery:data.sourceQuery}:{}), ...(data.flow ? {flow:data.flow} : {}) }].slice(-12);
   } catch (error) {
     reply.textContent = error.name === 'TimeoutError' ? 'Хариу удаж байна. Та дахин оролдоно уу.' : ['TypeError', 'SyntaxError'].includes(error.name) ? 'Одоогоор холбогдож чадсангүй. Та интернетээ шалгаад дахин оролдоорой.' : error.message;
     if (!input.value) input.value = message;

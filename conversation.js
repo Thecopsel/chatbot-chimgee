@@ -1,7 +1,7 @@
 import store from './data/store.json' with { type: 'json' };
 // Menu context is structured metadata, never appended as boilerplate to visible replies.
 export function assistantTurn(result) {
-  return { role: 'assistant', content: result.reply.slice(0, 4000), choices: (result.suggestions || []).slice(0, 16), ...(result.topicId ? { topicId: result.topicId } : {}), ...(result.detailOffered ? { detailOffered: true } : {}), ...(result.flow ? { flow: result.flow } : {}) };
+  return { role: 'assistant', content: result.reply.slice(0, 4000), choices: (result.suggestions || []).slice(0, 16), ...(result.topicId ? { topicId: result.topicId } : {}), ...(result.detailOffered ? { detailOffered: true } : {}), ...(result.sourceQuery?{sourceQuery:result.sourceQuery}:{}), ...(result.flow ? { flow: result.flow } : {}) };
 }
 export function historyFrom(value) {
   if (value === undefined) return [];
@@ -17,6 +17,7 @@ export function historyFrom(value) {
       if (item.role !== 'assistant' || typeof item.topicId !== 'string' || item.topicId.length > 512) throw new Error('invalid topic');
       turn.topicId = item.topicId;
     }
+    if(item.sourceQuery!==undefined){if(item.role!=='assistant'||typeof item.sourceQuery!=='string'||item.sourceQuery.length>500)throw new Error('invalid source query');turn.sourceQuery=item.sourceQuery;}
     if (item.detailOffered !== undefined) {
       if (item.role !== 'assistant' || typeof item.detailOffered !== 'boolean') throw new Error('invalid detail offer');
       turn.detailOffered = item.detailOffered;

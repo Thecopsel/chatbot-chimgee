@@ -87,23 +87,27 @@ async function readPublic(url, fetcher, script = false) {
 const ignore = new Set('site sait saitiin website web websait veebsait vebsait deer deerh tanai tanaih baina bna medeelel talaar une ni n ve be uu yu hed yamar ogooch heleech avah baina bolon'.split(' '));
 export function websiteResult(message, history, docs, lookupQuery = message) {
   const coded=productReply(message,history,docs);if(coded)return coded;
-  const query=normalize(lookupQuery); const words=query.split(' ').filter(w=>w.length>=3 && !ignore.has(w));
   const last=history.findLast(x=>x.role==='assistant');
   const detailed=detailAccepted(message,history);
-  const previous = (detailed || /^(?:ter|ene|delgerengui|une n(?:i)?|hemjee n(?:i)?|ongo n(?:i)?|material n(?:i)?)$/.test(query)) && last?.topicId?.startsWith('website:') ? last.topicId.slice(8) : null;
+  const relative=detailed||/^(?:ter|ene|delgerengui|une n(?:i)?|hemjee n(?:i)?|ongo n(?:i)?|material n(?:i)?)$/.test(normalize(lookupQuery));
+  const sourceQuery=relative&&last?.topicId?.startsWith('website:')?(last.sourceQuery||history.findLast(x=>x.role==='user')?.content||lookupQuery):lookupQuery;
+  const query=normalize(sourceQuery);const words=query.split(' ').filter(w=>w.length>=3&&!ignore.has(w));
+  const matches=(text)=>{const normalized=normalize(text),terms=normalized.split(' ');return words.filter(w=>normalized.includes(w)||w.length>=4&&terms.some(t=>t.length>=4&&(w.startsWith(t)||t.startsWith(w))));};
+  const previous = relative && last?.topicId?.startsWith('website:') ? last.topicId.slice(8) : null;
   const hits=docs.filter(doc=>!doc.productCode).map(doc=>{
-    const title=normalize(doc.title),text=normalize(doc.text); const sourceWords=text.split(' ');
-    const matches=words.filter(w=>text.includes(w) || (w.length>=4 && sourceWords.some(t=>t.length>=4 && (w.startsWith(t) || t.startsWith(w)))));
-    const score=previous ? (doc.url===previous?100:0) : words.length && matches.length>=Math.ceil(words.length*.65) ? matches.length + words.filter(w=>title.includes(w)).length*2 : 0;
+    const title=normalize(doc.title),matched=matches(doc.text);
+    const score=previous?(doc.url===previous?100:0):words.length&&matched.length>=Math.ceil(words.length*.65)?matched.length+words.filter(w=>title.includes(w)).length*2:0;
     return {doc,score};
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score || a.doc.url.length-b.doc.url.length);
   if (!hits.length) return null;
   const doc=hits[0].doc;
   const provisional=doc.provisional || /жишиг|демо|demo|бодит[^.]{0,80}баталгаажаагүй/i.test(doc.text);
+  if(provisional&&/hurgelt|hurguul|une|price|tulbur|payment|butsa|solih|solilt|belen|uldegdel|stock/.test(query))return null;
   const lines=doc.text.split(/\n+/).filter(Boolean);
-  const ranked=lines.map((line,index)=>({line,index,score:words.filter(w=>normalize(line).includes(w)).length})).sort((a,b)=>b.score-a.score || a.index-b.index);
+  const ranked=lines.map((line,index)=>({line,index,score:matches(line).length})).sort((a,b)=>b.score-a.score || a.index-b.index);
   // Keep the factual excerpt near matching terms, without synthesizing absent claims.
-  const start=previous || !ranked[0]?.score ? 0 : ranked[0].index;
+  if(!ranked[0]?.score&&!previous)return null;
+  const start=ranked[0]?.score?ranked[0].index:0;
   let excerptText=lines.slice(start,start+(detailed?30:4)).join('\n');
   if (!detailed && /\b(?:une|uniin|price|hed)\b/.test(normalize(message))) {
     const priceLine=lines.slice(start,start+5).find(line=>/\d[\d ,.]*(?:₮|\s*MNT)|үнэ\s*[:：]?\s*\d/i.test(line));
@@ -111,7 +115,7 @@ export function websiteResult(message, history, docs, lookupQuery = message) {
   }
   const excerpt=sourceExcerpt(excerptText,detailed?3000:220);
   const detailOffered=!detailed && doc.text.length>excerpt.length;
-  return {mode:'local',responseVersion: 8,kind:'website',topicId:`website:${doc.url}`,suggestions:[],...(detailOffered?{detailOffered:true}:{}),reply:`${provisional ? 'Сайтын баталгаажаагүй жишиг мэдээлэл:' : 'Сайтын мэдээлэл:'}\n${excerpt}\n\n${doc.url}${detailOffered?'\nДэлгэрэнгүй тайлбарлах уу?':''}`};
+  return {mode:'local',responseVersion: 8,kind:'website',topicId:`website:${doc.url}`,sourceQuery:String(sourceQuery).slice(0,500),suggestions:[],...(detailOffered?{detailOffered:true}:{}),reply:`${provisional ? 'Сайтын баталгаажаагүй жишиг мэдээлэл:' : 'Сайтын мэдээлэл:'}\n${excerpt}\n\n${doc.url}${detailOffered?'\nДэлгэрэнгүй тайлбарлах уу?':''}`};
 }
 export class WebsiteLibrary {
   constructor(storage,fetcher=fetch){this.storage=storage;this.fetcher=fetcher.bind(globalThis);this.syncing=null;}

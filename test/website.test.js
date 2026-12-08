@@ -32,8 +32,16 @@ test('brief website excerpt offers detail; affirmative continuation uses the sam
  const first=websiteResult('торгон дээл',[],[doc]);assert.ok(first.reply.length<800);assert.equal(first.detailOffered,true);
  const full=websiteResult('тийм',[assistantTurn(first)],[doc]);assert.equal(full.topicId,first.topicId);assert.ok(full.reply.length>first.reply.length);assert.equal(full.detailOffered,undefined);
 });
-test('demo or unverified website content remains explicitly qualified in the customer reply',()=>{
+test('demo commercial conditions are not treated as verified customer policy',()=>{
  const page=parsePage('<main><h1>Хүргэлт</h1><p>Жишиг хүргэлт 5000₮. Бодит үйлчилгээний нөхцөл одоогоор баталгаажаагүй байна.</p></main>','https://chimegee.mn/');
  assert.equal(page.provisional,true);
- const result=websiteResult('хүргэлт',[],[{...page,url:'https://chimegee.mn/'}]);assert.match(result.reply,/баталгаажаагүй жишиг мэдээлэл/);
+ const result=websiteResult('хүргэлт',[],[{...page,url:'https://chimegee.mn/'}]);assert.equal(result,null); /* Demo delivery fees must never become customer policy. */
+});
+
+test('inflected matches extract the relevant section and detailed followups retain the original question',()=>{
+ const text='Брэндийн нүүр хуудасны ерөнхий танилцуулга.\nӨөрийнхөөрөө тодор.\nЗагвараа сонгоорой.\nХүргэлт\nУлаанбаатар болон орон нутгийн хүргэлтийг ажилтантай тохирно.\n'+('Хүргэлтийн хүсэлтэд хаяг, холбоо барих дугаар хэрэгтэй.\n').repeat(15);
+ const docs=[{url:'https://chimegee.mn/delivery',title:'Chimeg Fashion',text}];
+ const result=websiteResult('hvrgelttei yu',[],docs);assert.match(result.reply,/Хүргэлт/);assert.doesNotMatch(result.reply,/Өөрийнхөөрөө тодор/);
+ const detailed=websiteResult('тийм',[assistantTurn(result)],docs);assert.match(detailed.reply,/Хүргэлт/);assert.doesNotMatch(detailed.reply,/Өөрийнхөөрөө тодор/);
+ const demo=websiteResult('хүргэлт',[],[{...docs[0],provisional:true}]);assert.equal(demo,null);
 });

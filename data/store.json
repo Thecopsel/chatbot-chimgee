@@ -1,6 +1,6 @@
 {
   "name": "Chimeg Fashion",
-  "pageUrl": "https://www.facebook.com/profile.php?id=100085347003318",
+  "pageUrl": "https://www.facebook.com/100228752830527",
   "description": "Захиалгат үндэсний хувцас | Монгол дээл\nЧанартай оёдол • Нарийн хийц • Таны хүсэлд нийцсэн загвар\n2015 оноос — Таны итгэлт сонголт",
   "phone": "9912 9016",
   "address": "БЗД Зүүн 4 зам, ХАР ХОРУМ ПЛАЗА 3 давхарт 311 тоот",
@@ -13,14 +13,16 @@
   "products": [],
   "provenance": {
     "descriptionSource": "Хэрэглэгчийн өгсөн Chimeg Fashion танилцуулга, 2026-11-29",
-    "pageContentVerified": false,
-    "pageCheckedAt": null,
-    "researchStatus": "Facebook HTTP CONNECT 403: environment network policy denies destination. No Page posts or About information retrieved.",
+    "pageContentVerified": true,
+    "pageCheckedAt": "2026-12-08",
+    "researchStatus": "Authenticated Graph API verified the connected Page identity, public about, website, phone and general location. Public text posts are synchronized. Private message text and image pixels were not inspected.",
     "contactSource": "Хэрэглэгчийн өгсөн Mobile 9912 9016 болон Kharkhorum Plaza хаяг, 2026-11-29",
     "establishedYearSource": "Хэрэглэгчийн өгсөн “2015 оноос” танилцуулга, 2026-11-29",
     "pageIdSource": "Хэрэглэгчийн Meta Messenger API Setup зураг дахь Chimeg fashion Page ID, 2026-11-30",
     "websiteSource": "Хэрэглэгч chimegee.mn-ийг албан ёсны сайт гэж баталсан, 2026-11-30",
-    "addressSource": "Эзэмшигчийн баталгаажуулсан бүрэн хаяг, 2026-12-01"
+    "addressSource": "Эзэмшигчийн баталгаажуулсан бүрэн хаяг, 2026-12-01",
+    "originalProvidedPageUrl": "https://www.facebook.com/profile.php?id=100085347003318",
+    "pageUrlSource": "Connected Page canonical link returned by Graph API, 2026-12-08"
   },
   "phoneType": "Mobile",
   "establishedYear": 2015,

@@ -43,3 +43,12 @@ test('joined, shortened and punctuated greetings never swallow the actual first 
   const r=answer(q);assert.equal(r.topicId,'shop-3');assert.match(r.reply,/311 тоот/);assert.doesNotMatch(r.reply,/Танд.*туслах вэ/);
  }
 });
+
+test('real storefront inventory keys answer availability and size followups without leaking internal labels',async()=>{
+ const {openingTurn}=await import('../conversation.js');const {productCard}=await import('../messenger-product.js');
+ const doc={productCode:'MD5',title:'Дээл',text:'MD5 · Дээл\nҮнэ: 420000 ₮\nРазмер: S, M, L\ndefault:S: 1 ширхэг\ndefault:M: 0 ширхэг\ndefault:L: 3 ширхэг',imageUrl:'https://chimegee.mn/media/md5.png'};
+ const history=[{role:'assistant',content:'MD5',topicId:'product:MD5'}];
+ const stock=productReply('MD5 beeln bnu',[],[doc]);assert.match(stock.reply,/S — 1, M — 0, L — 3/);assert.doesNotMatch(stock.reply,/default|тодорхой бичигдээгүй|Нийт үлдэгдэл: 1/);assert.ok(productCard(openingTurn(stock,[])));
+ const size=productReply('S байна уу',history,[doc]);assert.match(size.reply,/S — 1/);assert.doesNotMatch(size.reply,/M —|L —|тодорхой бичигдээгүй/);
+ assert.equal(productReply('XXL байна уу',history,[doc]).requestHandover,true);
+});

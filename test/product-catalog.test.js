@@ -14,7 +14,7 @@ test('codes match exactly without confusing MD5 with MD50 or link paths',()=>{
 test('followups retain the product; selected variant inventory is never total inventory',()=>{
  const history=[assistantTurn(productReply('MD5',[],docs))];
  assert.match(productReply('размер',history,docs).reply,/S, M, L/);
- const stock=productReply('үлдэгдэл',history,docs);assert.match(stock.reply,/S: 1 ширхэг/);assert.match(stock.reply,/M: 0 ширхэг/);assert.doesNotMatch(stock.reply,/Нийт үлдэгдэл: 1/);
+ const stock=productReply('үлдэгдэл',history,docs);assert.match(stock.reply,/S — 1/);assert.match(stock.reply,/M — 0 ширхэг/);assert.doesNotMatch(stock.reply,/Нийт үлдэгдэл: 1/);
  assert.match(productReply('материал',history,docs).reply,/Торго/);
 });
 test('parse JSON state and static JS without executing scripts; provisional facts stay qualified',()=>{

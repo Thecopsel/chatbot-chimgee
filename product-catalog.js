@@ -6,6 +6,13 @@ export function codesIn(value) {
  return [...new Set([...String(value).normalize('NFKC').replace(/https?:\/\/\S+/gi,'').matchAll(/(?:^|[^\p{L}\p{N}])([a-z]{1,6}[-_]?\d{1,8})(?![\p{L}\p{N}])/giu)].map(m=>m[1].toUpperCase()))];
 }
 export function mentionsProductCode(value){return codesIn(value).length>0||/(?:^|[^\p{L}\p{N}])[A-Za-zА-Яа-яёөүӨҮ]{1,6}[ _-]*\d{1,8}(?:ийн|ын|ний|ны|iin|yn|nii|iig)?(?![\p{L}\p{N}])/iu.test(String(value).normalize('NFKC'));}
+function stockLabel(value){return value.split(/\s*[:/]\s*/).map(x=>/^default$/i.test(x)?'Үндсэн':x).join(' / ');}
+export function displayProductText(text){return text.split('\n').map(line=>line.replace(/^(.+):\s*(\d+) ширхэг$/,(_,label,count)=>stockLabel(label)+': '+count+' ширхэг')).join('\n');}
+function compactStock(lines){
+ const groups=new Map(),other=[];
+ for(const line of lines){const match=/^(.+):\s*(\d+) ширхэг$/.exec(line);if(!match||/Нийт үлдэгдэл/.test(match[1])){other.push(line);continue;}const parts=stockLabel(match[1]).split(' / '),size=parts.pop(),color=parts.join(' / ');if(!groups.has(color))groups.set(color,[]);groups.get(color).push(size+' — '+match[2]);}
+ return [...other,...[...groups].map(([color,values])=>(color?color+': ':'')+values.join(', ')+' ширхэг')];
+}
 const scalar=v=>typeof v==='string'?v.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,1800):typeof v==='number'&&Number.isFinite(v)?String(v):'';
 const first=(obj,keys)=>keys.map(k=>scalar(obj[k])).find(Boolean)||'';
 export function productPageUrl(code) {return 'https://chatbot-chimgee.anarbayr444.workers.dev/products/'+encodeURIComponent(code);}
@@ -84,7 +91,7 @@ export function productReply(message,history,docs){
  const explicit=codesIn(message);
  const prior=last?.topicId?.startsWith('product:')?last.topicId.slice(8):null;
  const query=normalize(message);
- const follow=/^(?:tiim|yes|une|hed|razmer|size|ongo|ungu|material|uldegdel|belen|delgerengui|archil|care|zurag|zurg|photo|image)/i.test(query);
+ const follow=/^(?:(?:xxxs|xxs|xs|s|m|l|xl|xxl|xxxl)(?:\s|$)|tiim|yes|une|hed|razmer|size|ongo|ungu|material|uldegdel|belen|delgerengui|archil|care|zurag|zurg|photo|image)/i.test(query);
  const known=docs.filter(d=>d.productCode).filter(d=>{
   const parts=/^([A-Z]+)([-_]?)(\d+)$/i.exec(d.productCode);if(!parts)return false;
   const pattern='(?:^|[^\\p{L}\\p{N}])'+normalize(parts[1])+'\\s*'+parts[2]+'\\s*'+parts[3]+'(?:iin|yn|nii|iig)?(?![\\p{L}\\p{N}])';
@@ -97,10 +104,15 @@ export function productReply(message,history,docs){
  if(product.provisional)return {mode:'local',responseVersion:8,kind:'website_unavailable',topicId:`product:${code}`,suggestions:[],reply:`${code} кодын мэдээлэл сайт дээр жишиг гэж тэмдэглэгдсэн байна. Чимгээ · 9912 9016-д баталгаажуулна уу.`,requestHandover:true};
  const productUrl=product.url||productPageUrl(code);
  const detailed=/\bdelgerengui\b/.test(query)||last?.detailOffered&&/^(tiim|yes)/i.test(query);
- const lines=product.text.split('\n');
- let wanted=/razmer|size|hemje/.test(query)?/^(Размер|[^:]+: \d+ ширхэг)/:/ongo|ungu|color/.test(query)?/^Өнгө/:/material|fabric/.test(query)?/^Материал/:/archil|care/.test(query)?/^Арчилгаа/:/uldegdel|belen|stock/.test(query)?/^(Нийт үлдэгдэл|Бэлэн байдал|[^:]+: \d+ ширхэг)/:/une|hed|price/.test(query)?/^Үнэ/:/^(Үнэ|Размер|Нийт үлдэгдэл|Бэлэн байдал)/;
+ const lines=displayProductText(product.text).split('\n');
+ const size=/(?:^|\s)(xxxs|xxs|xs|s|m|l|xl|xxl|xxxl)(?=$|\s)/i.exec(query)?.[1]?.toUpperCase();
+ const inventory=/uldegdel|belen|stock/.test(query)||Boolean(size)&&!/une|price|hed|material|ongo|ungu|care|archil/.test(query);
+
+ let wanted=inventory?/^(?:Нийт үлдэгдэл|Бэлэн байдал)|:\s*\d+ ширхэг$/:/razmer|size|hemje/.test(query)?/^Размер/:/ongo|ungu|color/.test(query)?/^Өнгө/:/material|fabric/.test(query)?/^Материал/:/archil|care/.test(query)?/^Арчилгаа/:/une|hed|price/.test(query)?/^Үнэ/:/^(Үнэ|Размер|Нийт үлдэгдэл|Бэлэн байдал)/;
  const photo=/zurag|zurg|photo|image/.test(query);
- const details=lines.slice(1).filter(l=>wanted.test(l));
+ let details=lines.slice(1).filter(l=>wanted.test(l));
+ if(inventory&&size)details=details.filter(line=>new RegExp('(?:^| / )'+size+':','i').test(line));
+ if(inventory&&!detailed)details=compactStock(details);
  const body=photo?[lines[0],'Загварын зураг.']:detailed?lines: [lines[0],...(details.length?details:['Энэ мэдээлэл сайтад тодорхой бичигдээгүй байна. Чимгээ · 9912 9016.'])];
  const missing=!photo&&!detailed&&!details.length;
  const detailOffered=!photo&&!missing&&!detailed&&lines.some(l=>!body.includes(l));

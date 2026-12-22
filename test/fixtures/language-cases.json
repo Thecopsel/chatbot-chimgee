@@ -1,7 +1,8 @@
 [
  {"topic":"shop-3","questions":["Сайнуу хаан байдаг вэ","haanaa bdagiin","hayg n haan be","Хаяг аа өгөөч","Хаана байрлдг вэ","delguuriin bairshil","haana baidgiin","Сайн байна уу хаягаа явуулаач"]},
  {"topic":"shop-2","questions":["Утсны дугар","utsaa ogooch","утасны дугаараа","dugar hed ve","Утас хэд бэ","tanai utas hed we","holbogdoh utas","утсаа хэлээч"]},
- {"topic":"shop-7","questions":["vne hed we","үнэ нь хэдийн","unee heleech","ямар үнэтэй вэ","хэдээр вэ","une hansh","загвар хэд вэ","deeliin une"]},
+ {"topic":"kb:deel-price","questions":["deeliin une"]},
+ {"topic":"shop-7","questions":["vne hed we","үнэ нь хэдийн","unee heleech","ямар үнэтэй вэ","хэдээр вэ","une hansh","загвар хэд вэ"]},
  {"topic":"shop-8","questions":["бэлэн бгаа юму","belen bnuu","бэлэн байгаа юу","барааны үлдэгдэл","uldegdel","бэлэн дээл байна уу","stock","belen huwtsas"]},
  {"topic":"shop-4","questions":["хэдэн цагаас онгойх юм","хэд хүртэл ажиллах вэ","hezee ongoih we","хэдээс хэд вэ","нямд ажиллах уу","heded haah ve","ажлын цаг","heden tsagaas"]},
  {"topic":"sizes-1","questions":["razmr bnu","размераа мэдэхгүй","ямар размер","ymar razmer","хэмжээгээ мэдэхгүй","размерын хүснэгт","size chart","razmeraa songoh"]},

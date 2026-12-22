@@ -7,7 +7,7 @@
 // ask: the shop has not told us this fact. The reply says so and offers a person; never fill it in by guessing.
 // Ids starting with "talk:" are small talk: answered in chat, ignored in public comments.
 import store from './store.json' with { type: 'json' };
-const { phone, address, website } = store;
+const { phone, address, website, prices } = store;
 const shop = new URL('?view=shop', website).href;
 
 export const answers = [
@@ -45,7 +45,7 @@ export const answers = [
  { id: 'kb:accessories', title: 'Бүс, эмээлт, гоёл чимэглэл тусад нь зардаг уу', ask: true, when: ['bos|bosiig|bosiin zar*|avah|onetei|une|baigaa|bnu|bain*', 'goyol*|goel*|chimeglel* zar*|avah|baigaa', 'tsonh|tsonhnood|aksessoar*|accessor* baigaa|bnu|zar*|avah'],
   reply: `Бүс, цүнх, гоёлын зүйлсээс одоо байгааг манай сайтаас харж болно:\n${shop}\nСайтад харагдахгүй бол ажилтнаас тодруулаарай.` },
  { id: 'kb:shirt', title: 'Монгол цамц бий юу', when: ['tsamts* baigaa|bnu|bain*|zar*|avah|avmaar|hed|une|onetei|bii|baidag'], lookup: true,
-  reply: `Монгол цамцны загвар, үнийг манай сайтаас харна уу:\n${shop}` },
+  reply: `Энгийн монгол цамц ${prices.plainShirt}. Бусад загвар, үнийг манай сайтаас харна уу:\n${shop}` },
  { id: 'kb:other-clothes', title: 'Пиджак, даашинз, өмд, куртка зэрэг бусад хувцас', ask: true, when: ['pidjak*|pijak*|kostyom*|kostoom*|kortik*|kortka*|palito*|jinsen*|omd|tsahilgaan* baigaa|bnu|bain*|zar*|avah|oyo*|hiideg|bii', 'daashinz* baigaa|bnu|bain*|zar*|oyo*|hiideg|bii', 'noosn*|noolo*|kashmir*|cashmere* baigaa|bnu|zar*|deel|tsamts'],
   reply: `Манай үндсэн чиглэл бол захиалгат монгол дээл, үндэсний хувцас. Сайтад байгаа бүх загварыг эндээс харж болно:\n${shop}\nӨөр төрлийн хувцас хийх боломжийг ажилтнаас тодруулаарай.` },
  { id: 'kb:fur', title: 'Үстэй, хурган доторлогоотой дээл', ask: true, when: ['ostei|osleg*|ostein deel*|edlel*|bnu|baigaa|dotor*|hiideg', 'horga*|horgan deel*|dotor*', 'nehii*'],
@@ -74,8 +74,8 @@ export const answers = [
   reply: 'Товчны төрлөөс дээлийн төрх, үнэ хоёулаа хамаардаг. Яг ямар товч байгаа, эсвэл өөрийнхөө товчийг авчирч болох эсэхийг оёдолчноос тодруулах хэрэгтэй.' },
  { id: 'kb:hours', title: 'Хэзээ нээх, хаах вэ', as: 'shop-4', when: ['hed|heden|hezee haadag|haah|haadiin|haaj|ongoidog|ongoih|neegdeh|neegddeg|needeg'],
   reply: store.hours },
- { id: 'kb:own-fabric', title: 'Өөрийн даавуугаа авчирвал оёж өгөх үү', ask: true, when: ['ooriin|ooroo|minii|manai|avchirval|avchraad|avaad daavoo*|torgo*|material* oyo*|avchir*|avchra*|hiij'],
-  reply: 'Даавуугаа авчрахаасаа өмнө зураг, өргөн, хэдэн метр байгааг нь хэлээрэй. Дээлийн загвар, размерт хүрэлцэх эсэх, оёх боломжийг оёдолчин хараад хэлнэ.' },
+ { id: 'kb:own-fabric', title: 'Өөрийн даавуугаа авчирвал оёж өгөх үү', when: ['ooriin|ooroo|minii|manai|avchirval|avchraad|avaad daavoo*|torgo*|material* oyo*|avchir*|avchra*|hiij', 'daavoogaa|materialaa|torgoo ogood|ogno|ogoh|ogvol|ogch|avchrah|avchirna|avchrood'],
+  reply: `Тийм ээ, та материалаа өгөөд оёулна. Оёх ажлын хөлс: эрэгтэй дээл ${prices.sewingMen}, эмэгтэй дээл ${prices.sewingWomen}.\nДаавуугаа авчрахаасаа өмнө зураг, өргөн, хэдэн метр байгааг нь хэлээрэй. Загвар, размерт тань хүрэлцэх эсэхийг оёдолчин хараад хэлнэ.` },
  { id: 'kb:pretty', title: 'Надад зохих уу, гоё харагдах уу', when: ['bi|nadad|namaig goyo|goe|saihan haragd*', 'nadad zohi*|zohno|zohih'], not: 'yamar|ymar|ali|ongo*',
   reply: 'Биед тань таарсан дээл таныг заавал гоё харагдуулна. 😊 Гол нь мөр, бэлхүүс зөв таарах нь чухал. Өндөр, жин эсвэл цээж, бэлхүүс, ташаагаа хэлбэл тохирох размер, хийцийг зөвлөе.' },
  { id: 'kb:call-me', title: 'Над руу залгаарай', ask: true, when: ['nadro|nadroo|nad|nadad ro|roo|laa zalg*', 'zalgaarai|zalgaach|zalgaad|zalgaj ogooch|ogooroi|boloh|holbogd*', 'boteen zalga*'],
@@ -104,8 +104,18 @@ export const answers = [
   reply: 'Баярлалаа, хамтаараа захиалах бол эдгээрийг бэлдээрэй:\n• Хэдэн хүн, эмэгтэй/эрэгтэй хэд\n• Загвар, өнгө (зураг байвал сайн)\n• Хүн бүрийн цээж, бэлхүүс, ташаа, өндөр\n• Хэрэгтэй өдөр\nҮнэ, хугацааг дэлгүүрийн эзэн тоо, загвараас нь хамаарч хэлнэ.' },
  { id: 'kb:price-factors', title: 'Яагаад үнэтэй вэ, үнэ юунаас хамаарах вэ', when: ['yaagaad|yagaad|yond* onetei|ontei|une', 'hetersen|hetrhii|asar|arai|jaahan|het onetei|ontei|ondor', 'une|onii*|oniig yonaas|you hamaar*|bodo*', 'onetei yom|yomaa|yoma|baina|bna bee|daa|shdee|yoo|be'],
   reply: 'Ойлгож байна. Захиалгат дээлийн үнэ даавуу, доторлогоо, гар ажиллагаа (товч, эмжээр, хатгамал), размераас хамаардаг. Хийцийг нь энгийн болгох, өөр даавуу сонгох замаар үнийг багасгаж болно. Төсвөө хэлбэл түүнд багтах загвар хайж өгье.' },
- { id: 'kb:custom-price', title: 'Захиалгаар оёулахад ямар үнэтэй вэ', ask: true, not: 'honog*|hogatsa*|odor*|hezee', when: ['oyoolah*|oyoolbal|oyool|oyooloh|oyoh|oyodol*|zahialgaar|zahialgat|hols hed|une|onetei|ontei|hamaar*', 'ajliin hols*', 'oyodliin hols*|une'],
-  reply: 'Захиалгат дээлийн үнэ загвар, даавуу, хийц, размераас хамаарч өөр байдаг тул би таамаглаж хэлэхгүй. Хүссэн загварынхаа зураг, хэнд зориулж байгаагаа хэлбэл ажилтан тооцож өгнө.' },
+ { id: 'kb:custom-price', title: 'Захиалгаар оёулахад ямар үнэтэй вэ, ажлын хөлс', not: 'honog*|hogatsa*|odor*|hezee', when: ['oyoolah*|oyoolbal|oyool|oyooloh|oyoh|oyodol*|zahialgaar|zahialgat|zahialgiin|hols hed|une|onetei|ontei|hamaar*', 'ajliin|zahialgiin hols*', 'oyodliin hols*|une', 'material*|daavoo* orson|orsen|orood|bagtsan|bagtaad'],
+  reply: `Дээл оёх ажлын хөлс:\n• Эрэгтэй дээл – ${prices.sewingMen}\n• Эмэгтэй дээл – ${prices.sewingWomen}\nЭнэ нь зөвхөн оёх хөлс. Даавуу, материалаа та өөрөө өгнө.` },
+ { id: 'kb:deel-price', title: 'Дээл ямар үнэтэй вэ', max: 7, not: 'oyo*|zahial*|hols*|metr*|honog*|hogatsa*|razmer*|hemjee*|hoohd*|hooh*|horge*|ogaa*|zas*|nas*|tsever*', when: ['deel* hed|hediin|une|onetei|ontei'],
+  reply: `Манай эмэгтэй, эрэгтэй дээл ихэвчлэн ${prices.deel}. Загварын код эсвэл зургаа илгээвэл яг үнийг нь хэлж өгье.` },
+ { id: 'kb:vest-price', title: 'Хантааз ямар үнэтэй вэ', not: 'oyo*|metr*|hamgiin', when: ['hantaaz* hed|hediin|une|onetei|ontei'],
+  reply: `Зүймэл хантааз хэмжээнээсээ хамаараад ${prices.patchworkVest}. Хэмжээгээ хэлбэл илүү тодорхой хэлж өгье.` },
+ { id: 'kb:lead-time', title: 'Дээл хэдэн хоногт бэлэн болох вэ', as: 'orders-3', when: ['oyo* hed|heden honog*|hono*|odor*'],
+  reply: store.productionLeadTime },
+ { id: 'kb:pockets-men', title: 'Эрэгтэй дээл халаастай юу', ask: true, when: ['eregtei|eregteid|er halaas*|karma*|karmtai'],
+  reply: 'Эмэгтэй дээлнүүд маань бүгд халаастай. Эрэгтэй дээлийн халаасыг загвараар нь ажилтнаас тодруулаарай.' },
+ { id: 'kb:pockets', title: 'Дээл халаастай юу', when: ['halaas*|karma*|karmtai'], not: 'zas*|oragd*|tsoor*',
+  reply: 'Эмэгтэй дээлнүүд маань бүгд халаастай. Энгийн загвар ч, А хормойтой загвар ч халаастай. 😊' },
  { id: 'kb:cancel', title: 'Захиалгаа цуцалбал мөнгөө буцааж авах уу', ask: true, when: ['tsotsal*', 'zahialg* boli*|bolih|bolyo|tatgalz*'],
   reply: 'Захиалгаа цуцлах бол аль болох эрт мэдэгдээрэй. Даавуу эсгэж эхэлсэн эсэхээс урьдчилгаа буцаах нөхцөл хамаарна. Захиалгаар оёж дуусгасан хувцсыг буцааж авдаггүй.' },
  { id: 'kb:defect', title: 'Авсан дээл гологдолтой, товч унасан, задарсан', handover: true, when: ['avsan|avaad|irsen|zahialsan|oyoolsan zadar*|oragd*|onas*|gemt*|asoodal*|gologdol*|aldaa*|taarahgoi|taarsangoi|jijig|tom|zoroo*', 'tovch* onas*|onaad|tasar*|tasras*', 'gologdoltoi|dogoldoltoi|gemteltei irsen|baina|bna|bsn'],

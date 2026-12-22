@@ -43,6 +43,13 @@ const cases = {
   'kb:couple': ['hosiin deel hiideg uu', 'Хуримын дээл захиалж болох уу'],
   'kb:summer': ['зуны дээл'],
   'kb:stain': ['deel deer minii tos dusjee yah we'],
+  'kb:custom-price': ['deel oyoh ajliin hols hed ve', 'Захиалгын хөлс хэд вэ', 'материал нь орсон уу'],
+  'kb:own-fabric': ['materialaa uguud yu', 'өөрөө даавуугаа авчирч болох уу'],
+  'kb:pockets': ['emegtei deel halaastai yu', 'карматай юу'],
+  'kb:pockets-men': ['eregtei deel halaastai yu'],
+  'kb:vest-price': ['zuimel hantaaz hed ve'],
+  'kb:shirt': ['engiin mongol tsamts une'],
+  'orders-3': ['deel hed honogt oyoh ve', 'deel oyohod hed honoh ve'],
   'talk:robot': ['chi robot uu'],
   'talk:not-now': ['nadad deel hereggui']
 };
@@ -163,4 +170,20 @@ test('comments get reviewed knowledge, never a guess or small talk', async () =>
   assert.match(guess, /m\.me/); 
   assert.equal(await reply('goy shuu', { kind: 'fallback', topicId: 'unanswered', aboutShop: true, reply: 'x' }), null);
   assert.equal(await reply('asdf qwer uu', { kind: 'fallback', topicId: 'unanswered', reply: 'x' }), null);
+});
+
+test('owner prices of 2026-12-22 are quoted, and items on the site keep their own price', async () => {
+  assert.match(answer('deel oyoh ajliin hols hed ve').reply, /Эрэгтэй дээл – 350,000₮\n• Эмэгтэй дээл – 250,000₮[\s\S]*зөвхөн оёх хөлс/);
+  assert.match(answer('zuimel hantaaz hed ve').reply, /160,000–220,000₮/);
+  assert.match(answer('engiin mongol tsamts une').reply, /95,000₮/);
+  const deel = await say(environment(), 'deel hed ve');
+  assert.match(deel.reply, /420,000–850,000₮[\s\S]*320,000₮ \(MD1\)/);
+  assert.doesNotMatch(overview('huuhdiin deel hed ve', records), /850,000/);
+});
+test('sewing, vest and shirt prices are also answered in public comments', async () => {
+  const reply = message => publicCommentReply({ message, nested: false }, async text => answer(text), []);
+  assert.match(await reply('дээл оёх хөлс хэд вэ?'), /350,000₮/);
+  assert.match(await reply('зүймэл хантааз хэд вэ'), /160,000–220,000₮/);
+  assert.match(await reply('монгол цамц хэд вэ'), /95,000₮/);
+  assert.match(await reply('эмэгтэй дээл хэд вэ'), /420,000–850,000₮/);
 });

@@ -14,8 +14,8 @@ export function redact(text) {
     .replace(/[^\s@]+@[^\s@]+/gu, '[имэйл]')
     // Phone, card, account and registration numbers. Prices keep their separators: 250,000.
     .replace(/(?<!\p{L})\p{L}{2}\s?\d{8}(?!\d)/gu, '[дугаар]')
+    .replace(/\d{4}(?:[\s-]\d{4}){2,}|\+?\d{7,}/gu, '[дугаар]')
     .replace(/(?:\+?976[\s-]*)?(?<!\d)\d{2}(?:[\s-]*\d{2}){3}(?!\d)/gu, '[дугаар]')
-    .replace(/\d{4}(?:[\s-]\d{4}){2,}|\d{7,}/gu, '[дугаар]')
     .replace(/\s+/gu, ' ').trim().slice(0, 300);
 }
 

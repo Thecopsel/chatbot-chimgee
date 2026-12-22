@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {answer,normalize} from '../bot.js';
-import {moneyAmounts,shoppingIntent} from '../shopping.js';
+import store from '../data/store.json' with {type:'json'};
+import {approximateSize,moneyAmounts,shoppingIntent} from '../shopping.js';
 import {assistantTurn} from '../conversation.js';
 import worker from '../worker.js';
 const cases={
@@ -13,6 +14,7 @@ const cases={
 };
 for(const [topic,questions] of Object.entries(cases))for(const q of questions)test(`service question: ${q}`,()=>{
  const r=answer(q);assert.equal(r.topicId,topic);assert.match(r.reply,/9912 9016/);
+ if(/darhan|Дархан/.test(q)){assert.match(r.reply,/15,000₮/);return;}
  // Unconfirmed terms: no amounts, days, or statement that the service exists.
  assert.doesNotMatch(r.reply,/\d ?₮|\d+ ?(?:хоног|өдөр)|боломжтой\.|бий\./);
 });
@@ -44,4 +46,16 @@ test('the deployed route keeps service answers even while a product is being dis
  const history=[{role:'assistant',content:'MD5',topicId:'product:MD5'}];
  const r=await(await worker.fetch(new Request('https://example.test/api/chat',{method:'POST',body:JSON.stringify({message:'qpay bga yu',history})}),env)).json();
  assert.equal(r.topicId,'service:payment');
+});
+test('store terms are answered in full from store.json without a dangling detail offer',()=>{
+ for(const [q,field] of [['heden tsag hurtel ajilladag we','hours'],['hurgelt hed ve','deliveryPolicy'],['butsaaj boloh uu','returnPolicy'],['hed honogt oyoj uguh ve','productionLeadTime'],['размер сонгох заавар','sizeGuide']]){
+  const r=answer(q);assert.equal(r.reply,store[field],q);assert.equal(r.detailOffered,undefined,q);
+ }
+ assert.match(answer('margaash ochij bolohuu').reply,/10:00–19:00/);
+});
+test('three measurements give the approximate chart size, or tailoring when outside it',()=>{
+ assert.equal(approximateSize(90,72,96),'M');assert.equal(approximateSize(84,72,90),'M');assert.equal(approximateSize(108,90,114),'XL');
+ assert.equal(approximateSize(82.5,64,88),'S');assert.equal(approximateSize(120,100,120),null);assert.equal(approximateSize(60,50,70),null);
+ const history=[assistantTurn(answer('размер сонгох заавар'))];
+ assert.match(answer('90 72 96',history).reply,/ойролцоогоор M размер/);assert.match(answer('120 100 120',history).reply,/хүснэгтээс гадуур/);
 });

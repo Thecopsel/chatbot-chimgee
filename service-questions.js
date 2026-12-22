@@ -18,7 +18,7 @@ const sending=/\b(?:r[uo]u?|l[uo]u?|yavuul\w*|yvuul\w*|hurg\w*|ilgee\w*|unaa\w*|
 const made=(topicId,reply,extra={})=>({mode:'local',responseVersion:8,kind:'service',topicId,suggestions:[],reply,...extra});
 
 export function serviceQuestion(message) {
- const q=normalize(message),{phone,website}=publicStore();
+ const q=normalize(message),{phone,website,ruralDelivery}=publicStore();
  const call=`Чимгээ · ${phone} 📞`;
 
  if(/\b(?:store ?pay\w*|li[zs]ing\w*|leasing|hesegchil\w*|hesegchlen\w*|huvaaj t[ou]l\w*|zeel(?:eer|er)\b)/.test(q))
@@ -31,6 +31,8 @@ export function serviceQuestion(message) {
 
  if(sending.test(q)) {
   const place=places.find(([,pattern])=>pattern.test(q));
+  const abroad=place&&places.indexOf(place)>=places.findIndex(([name])=>name==='Солонгос');
+  if(place&&!abroad&&ruralDelivery)return made('service:shipping',`${place[0]}: ${ruralDelivery}.\nИлгээх хугацаа, унааг Чимгээтэй тохироорой: ${phone} 📞`);
   if(place)return made('service:shipping',`${place[0]}: хүргэх боломж, үнэ, хугацааг захиалахаас өмнө тохироорой.\n${call}`);
   if(/\bunaan[da]\w*/.test(q)&&/\b(?:tavi|yavuul|ilgee|[ou]g)\w*/.test(q))
    return made('service:shipping',`Унаанд тавьж өгөх боломж, үнийг тохироорой: ${call}\nХаашаа явуулах вэ?`);

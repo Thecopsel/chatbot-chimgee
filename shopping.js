@@ -12,6 +12,12 @@ export function moneyAmounts(text) {
   .map(([,number,unit])=>Math.round(Number(number.replace(',','.'))*(!unit?1:/^(?:сая|saya)$/.test(unit)?1e6:1e3)))
   .filter(n=>n>=10000&&n<=10000000);
 }
+// The published chest/waist/hip chart (cm). The largest measurement decides, so nothing is tight.
+const sizeChart=[['XS',82,64,88],['S',88,70,94],['M',94,76,100],['L',100,82,106],['XL',108,90,114]];
+export function approximateSize(chest,waist,hip) {
+ if(chest<78||waist<60||hip<84)return null;
+ return sizeChart.find(([,c,w,h])=>chest<=c&&waist<=w&&hip<=h)?.[0]||null;
+}
 export function shoppingIntent(message,history=[]) {
  const q=normalize(message),words=q.split(' ');
  const has=(...aliases)=>words.some(w=>aliases.some(a=>w===a||(a.length>=4&&w.startsWith(a))||(a.length>=5&&w.length>=4&&near(w,a))));
@@ -25,7 +31,11 @@ export function shoppingIntent(message,history=[]) {
  const sizingContext=last?.topicId?.startsWith('sizes-') || last?.flow?.kind==='recommend';
  const measurements=message.match(/^\s*(\d{2,3})[ ,/]+(\d{2,3})[ ,/]+(\d{2,3})\s*(?:см|cm)?\s*$/i);
  const result=(reply,extra={})=>({mode:'local',responseVersion: 8,kind:'shopping',suggestions:[],reply,...extra});
- if(sizingContext && measurements) return result(`Цээж ${measurements[1]}, бэлхүүс ${measurements[2]}, ташаа ${measurements[3]} см гэж ойлголоо. Аль загварын хэмжээний хүснэгттэй харьцуулах вэ?`,{topicId:'sizes-1'});
+ if(sizingContext && measurements){
+  const [chest,waist,hip]=measurements.slice(1).map(Number),size=approximateSize(chest,waist,hip);
+  const heard=`Цээж ${chest}, бэлхүүс ${waist}, ташаа ${hip} см гэж ойлголоо.`;
+  return result(size?`${heard} Танд ойролцоогоор ${size} размер тохирно. Загвар бүрийн эсгүүр өөр тул захиалахын өмнө Чимгээтэй баталгаажуулаарай: ${publicStore().phone}`:`${heard} Энэ нь манай XS–XL хүснэгтээс гадуур байна. Хэмжээгээр оёулах талаар Чимгээтэй ярилцаарай: ${publicStore().phone}`,{topicId:'sizes-1'});
+ }
  const label=[female?'Эмэгтэй':male?'Эрэгтэй':child?'Хүүхдийн':'',thin?'нимгэн':'',silk?'торгон':'',hunnu?'Хүннү':'','дээл'].filter(Boolean).join(' ');
  const catalogQuery=[female?'эмэгтэй':male?'эрэгтэй':child?'хүүхдийн':'',silk?'торгон':'',hunnu?'Хүннү':'','дээл'].filter(Boolean).join(' ');
  if(hasNumbers&&(garment||female||male||child||silk||thin||sizingContext)) {

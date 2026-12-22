@@ -7,7 +7,7 @@ import { serviceQuestion } from './service-questions.js';
 import { shoppingIntent, shoppingDialog, catalogRequest } from './shopping.js';
 import { detailAccepted, freshReply } from './conversation.js';
 import { categories as libraryCategories, topics as libraryTopics } from './data/knowledge.js';
-import { shopAnswer, shopCategories, publicStore } from './data/shop.js';
+import { shopAnswer, shopCategories, publicStore, hasStoreFact } from './data/shop.js';
 
 registerKnownWords([...libraryTopics.flatMap(t=>[t.title,...t.aliases]),...libraryCategories.flatMap(c=>[c.title,...c.aliases])]);
 
@@ -91,7 +91,7 @@ function categoryMenu(category) {
 }
 function topicAnswer(topic, detailed = false) {
   const text = topic.shop ? shopAnswer(topic, detailed) : topic.answer;
-  const detailOffered = !detailed && !text.includes('?') && topic.shop && !['shop-2','shop-3','shop-4','shop-5','shop-6','shop-7','shop-8'].includes(topic.id);
+  const detailOffered = !detailed && !text.includes('?') && topic.shop && !hasStoreFact(topic) && !['shop-2','shop-3','shop-4','shop-5','shop-6','shop-7','shop-8'].includes(topic.id);
   return make(text + (detailOffered ? '\n\nДэлгэрэнгүй тайлбарлах уу?' : ''), [], detailed ? 'followup' : 'answer', { topicId: topic.id, ...(detailOffered ? {detailOffered:true} : {}) });
 }
 function lastAssistantMessage(history) { return history.findLast(item => item.role === 'assistant'); }
@@ -288,7 +288,7 @@ function rawAnswer(message, history = []) {
   if (/^(?:za )?bayar(?:lalaa|rlalaa|laa)|^thank/.test(query)) return make('Танд тусалсандаа баяртай байна. Өөр зүйл хэрэгтэй бол хэлээрэй. 🌿', [], 'courtesy');
   if (/^(?:chi|ta).*(?:ezen chimgee|delguuriin ezen)/.test(query)) return make('Би Chimeg Fashion-ийн ухаалаг туслах. Дэлгүүрийн эзэн Чимгээтэй 9912 9016 дугаараар холбогдоно уу.', [], 'identity');
   if (/gomdol|gomo(?:d|l)|asuudal garsan|buruu irsen/.test(query)) return make('Юу болсныг товч хэлж өгнө үү. Чимгээ эзэнтэй 9912 9016 дугаараар мөн шууд холбогдож болно.', [], 'support', {requestHandover:true});
-  if (/ochij.*(?:uzeh|uzey|boloh)|bieer.*(?:uzeh|ochih)/.test(query)) return make(`Тавтай морилно уу. 📍 ${publicStore().address}\nИрэх өдрийн ажиллах цагийг 9912 9016-д лавлаарай.`, [], 'answer', {topicId:'shop-3'});
+  if (/ochij.*(?:uzeh|uzey|boloh)|bieer.*(?:uzeh|ochih)/.test(query)) return make(`Тавтай морилно уу. 📍 ${publicStore().address}\n${publicStore().hours || 'Ирэх өдрийн ажиллах цагийг 9912 9016-д лавлаарай.'}`, [], 'answer', {topicId:'shop-3'});
   if (detailAccepted(message, history)) {
     const previous = priorTopic(history);
     if (previous) return topicAnswer(previous, true);

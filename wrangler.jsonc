@@ -10,5 +10,11 @@
   "vars": { "META_GRAPH_VERSION": "v23.0", "ORDER_ADMIN_KEY_HASH": "ae79a147ba3f79d140ef641febc0c5aa336c1c03dad7aa9adb0f1212d3bfb711" },
   "durable_objects": { "bindings": [{ "name": "MESSAGE_SESSIONS", "class_name": "MessengerSession" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MessengerSession"] }],
-  "ratelimits": [{ "name": "CHAT_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }]
+  "ratelimits": [{ "name": "CHAT_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
+  // Pull-request previews: own storage and rate limit, no Messenger secrets or staff login.
+  "previews": {
+    "vars": { "META_GRAPH_VERSION": "v23.0" },
+    "durable_objects": { "bindings": [{ "name": "MESSAGE_SESSIONS", "class_name": "MessengerSession" }] },
+    "ratelimits": [{ "name": "CHAT_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } }]
+  }
 }

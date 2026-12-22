@@ -3,6 +3,8 @@ import {conversationReply} from './dialogue.js';
 import { normalize, registerKnownWords } from './language.js';
 import { adviceAnswer } from './shopping-advice.js';
 import { requestFlow } from './service-flow.js';
+import { findAnswer, present, answerById, labelledMeasurements, OFFER } from './shop-knowledge.js';
+import { codesIn } from './product-catalog.js';
 import { serviceQuestion } from './service-questions.js';
 import { shoppingIntent, shoppingDialog, catalogRequest } from './shopping.js';
 import { detailAccepted, freshReply } from './conversation.js';
@@ -240,7 +242,7 @@ function baseAnswer(message, history = []) {
   if (categoryMatch.score > 0) return categoryMenu(categoryMatch.item);
   const words = tokens(message).filter(word => word.length >= 5);
   const nearby = labels.filter(({ labels }) => labels.some(label => tokens(label).some(key => key.length >= 5 && words.some(word => editDistanceOne(word, key))))).slice(0, 5).map(({ topic }) => topic.title);
-  return make('Танд тусалъя. Ямар загвар эсвэл ямар мэдээлэл сонирхож байна вэ?', nearby.length ? nearby : categoryChoices(), 'fallback');
+  return notSure(false, nearby.length ? nearby : categoryChoices());
 }
 
 const intro = 'Би Чимгээ, Chimeg Fashion-ийн ухаалаг туслах. Дээл, размер, захиалгын мэдээллээр тусална.';
@@ -265,9 +267,47 @@ function contactAnswer(message, history) {
   if (contact) reply = `${contact.name} · ${contact.phone} 📞\n${contact.role || ''}${area ? ' — ' + area[2] + 'ийн асуудлаар холбогдоорой.' : ''}`;
   else if (area) reply = `Чимгээ эзэнтэй ${publicStore().phone} дугаараар ${area[2]}ийн талаар ярилцаарай. 📞`;
   else reply = `Чимгээтэй холбогдож болно: ${publicStore().phone}. 📞`;
-  return make(reply, [], 'answer', { topicId: 'shop-6', ...(/holboh|holboj|holbood|huntei|hun tei|ajiltantai|operator/.test(query) ? {requestHandover:true} : {}) });
+  const handover = /holboh|holboj|holbood|huntei|hun tei|ajiltantai|operator/.test(query);
+  return make(handover ? `За, ажилтантай холбох хүсэлт илгээж байна. 🙏 Асуултаа энд бичээд үлдээгээрэй.\n${reply}` : reply, [], 'answer', { topicId: 'shop-6', ...(handover ? {requestHandover:true} : {}) });
+}
+// Accepting an offered handover, or asking for a person twice in a row, needs no further questions.
+export function handoverReply() {
+  return make(`За, ажилтантай холбох хүсэлт илгээж байна. 🙏 Асуултаа энд бичээд үлдээгээрэй, ажилтан хараад хариулна. Яаралтай бол ${publicStore().phone}.`, [], 'answer', { topicId: 'shop-6', requestHandover: true });
+}
+const accepts = /^(?:tiim(?: ee| tegeerei| holboj| holbo)?|teg(?:ii|ye|eerei|eech|ey)|za+(?: tegii| tegye| holbo\w*)?|ok|okay|yes|bol(?:no|ohoo)|holbo\w*(?: ogooch| ogno uu| uguuch)?)$/;
+const declines = /^(?:ugui(?: ee)?|ogui|no|hereggui|zugeer|bolyo|bolloo)(?: bayar\w*)?$/;
+
+// Say plainly that we do not know and offer a person.
+export function notSure(aboutShop = false, suggestions = []) {
+  return make(aboutShop
+    ? `Сайн асуулт байна. Энэ талаар надад баттай мэдээлэл алга, таамаглаж хэлэхийг хүсэхгүй байна. 🙏\n${OFFER}`
+    : 'Уучлаарай, асуултыг тань сайн ойлгосонгүй. 🙏 Арай өөрөөр бичээд үзэх үү? Эсвэл ажилтантай холбож өгөх үү?', suggestions, 'fallback', { topicId: 'unanswered', handoverOffered: true, ...(aboutShop ? { aboutShop: true } : {}) });
+}
+export const topicById = id => { const topic = topics.find(item => item.id === id && item.shop); return topic ? topicAnswer(topic) : null; };
+
+function knowledgeReply(message, history) {
+  const query = normalize(message);
+  // Titles and reviewed spellings already have an exact answer; a product code belongs to the catalogue.
+  if (topicByTitle.has(query) || categoryByTitle.has(query) || !['shop-6', undefined].includes(faqTopic(message)) || codesIn(message).length) return null;
+  const measured = labelledMeasurements(message);
+  if (measured) return measured;
+  // A one- or two-word reply inside a guided conversation answers our question, not a new one.
+  if (lastAssistantMessage(history)?.flow && query.split(' ').length <= 2) return null;
+  const entry = findAnswer(message);
+  return entry ? present(entry) : null;
 }
 function rawAnswer(message, history = []) {
+  const guessed = /^guess:(.+)$/.exec(lastAssistantMessage(history)?.topicId || '')?.[1];
+  if (guessed) {
+    const reply = normalize(message);
+    if (/^holbo/.test(reply)) return handoverReply();
+    if (accepts.test(reply)) return answerById(guessed) || topicById(guessed) || notSure();
+    if (declines.test(reply)) return make('Уучлаарай, буруу ойлгожээ. 🙏 Ажилтантай холбож өгөх үү? Эсвэл асуултаа арай өөрөөр бичээрэй.', [], 'conversation', { topicId: 'unanswered', handoverOffered: true });
+  }
+  if (lastAssistantMessage(history)?.handoverOffered) {
+    if (accepts.test(normalize(message))) return handoverReply();
+    if (declines.test(normalize(message))) return make('За, ойлголоо. 😊 Өөр асуух зүйл байвал бичээрэй.', [], 'conversation');
+  }
   const courteous=message.replace(/^(?:баярлалаа|баярлаа|bayarlalaa|thanks|thank you|уучлаарай|sorry)[!.,\s]+/i,'').trim();
   if(courteous&&courteous!==message.trim())return answer(courteous,history);
   const conversational=conversationReply(message,history);if(conversational)return conversational;
@@ -278,6 +318,8 @@ function rawAnswer(message, history = []) {
   if (request) return request;
   const service = !topicByTitle.has(normalize(message)) && serviceQuestion(message);
   if (service) return service;
+  const known = knowledgeReply(message, history);
+  if (known) return known;
   const contactQuery=normalize(message);
   if(/\b(?:hayag|bairshil|haana baidag)\b/.test(contactQuery)&&/\b(?:utas|dugaar|phone)\b/.test(contactQuery)&&!/facebook|battery|hacked/.test(contactQuery))return make(`📍 ${publicStore().address}\nЧимгээ · ${publicStore().phone} 📞`,[],'answer',{topicId:'shop-3'});
   const dialog = (!topicByTitle.has(normalize(message)) || lastAssistantMessage(history)?.flow?.kind==='recommend') && shoppingDialog(message, history);

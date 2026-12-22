@@ -21,9 +21,9 @@ export function approximateSize(chest,waist,hip) {
 export function shoppingIntent(message,history=[]) {
  const q=normalize(message),words=q.split(' ');
  const has=(...aliases)=>words.some(w=>aliases.some(a=>w===a||(a.length>=4&&w.startsWith(a))||(a.length>=5&&w.length>=4&&near(w,a))));
- const garment=has('deel','hunnu','hunuu','hunnuu','huvtsas','huwtsas');
+ const garment=has('deel','hunnu','hunnuu','huvtsas','huwtsas');
  const female=has('emegtei','emgtei','emegte','emegti'),male=has('eregtei','eregte'),child=has('huuhdiin','huuhed');
- const silk=has('torgon','torgo','torgn'),thin=has('nimgen','nimge','nimgn'),hunnu=has('hunnu','hunuu','hunnuu');
+ const silk=has('torgon','torgo','torgn'),thin=has('nimgen','nimge','nimgn'),hunnu=has('hunnu','hunnuu');
  const heightMatch=message.match(/(?:^|\s)(1[2-9]\d|2[0-2]\d)\s*(?:cm|sm|см|сантиметр)?(?=$|[^\d])(?!\s*(?:мянг|м[ыи]нг|m(?:ya|y|ia|i)ng|[kк](?!\p{L})|₮|төг|t[uo]g))/iu);
  const weightMatch=message.match(/(?:^|[^\d])(\d{2,3}(?:[.,]\d+)?)\s*(?:kg|кг)(?=$|[^a-zа-я])/i);
  const hasNumbers=Boolean(heightMatch||weightMatch);

@@ -75,12 +75,12 @@ const questions = [
   ['эмэгтэй дээлний үнэ хэд вэ', 'shop-7'], ['ymar unetei', 'shop-7'], ['бэлэн дээл байгаа юу', 'shop-8'],
   ['ymar razmer', 'sizes-1'], ['цээжээ яаж хэмжих вэ', 'sizes-2'], ['huuhdiin razmer', 'sizes-7'],
   ['захиалга өгмөөр байна', 'orders-1'], ['huwtsas hiilgeh', 'orders-2'], ['хүргэлттэй юу', 'orders-4'],
-  ['Хүргэлтийн үнэ хэд вэ', 'orders-4'], ['дансаа өгөөч', 'orders-5'], ['миний захиалга', 'orders-6'],
-  ['Өөрийн даавуу авчирч болох уу', 'salon-2'], ['heden metr daavuu heregtei ve', 'salon-3'],
-  ['зураг шиг оёж өгөх үү', 'salon-4'], ['яаралтай оёх боломжтой юу', 'salon-7'],
+  ['Хүргэлтийн үнэ хэд вэ', 'orders-4'], ['дансаа өгөөч', 'kb:account'], ['миний захиалга', 'orders-6'],
+  ['Өөрийн даавуу авчирч болох уу', 'kb:own-fabric'], ['heden metr daavuu heregtei ve', 'salon-3'],
+  ['зураг шиг оёж өгөх үү', 'salon-4'], ['яаралтай оёх боломжтой юу', 'kb:rush'],
   ['Пробонд юу авчрах вэ', 'fitting-3'], ['Хэдэн удаа өмсгөл хийх вэ', 'fitting-4'], ['oron nutgaas zahialah', 'fitting-5'],
   ['Өмд богиносгох уу', 'alterations-1'], ['цахилгаан товч солих уу', 'alterations-2'], ['Ханцуй богиносгох уу', 'alterations-4'],
-  ['Хувцас яаж угаах вэ', 'care-2'], ['торгон дээл яаж угаах вэ', 'care-3'],
+  ['Хувцас яаж угаах вэ', 'care-2'], ['торгон дээл яаж угаах вэ', 'kb:wash-silk'],
   ['модерн дээл', 'styles-2'], ['богино дээл', 'styles-3'], ['uvliin deel', 'styles-5'], ['хатгамалтай дээл', 'styles-8'],
   ['ууж', 'details-1'], ['undesnii tsamts', 'details-2'], ['нударга', 'details-4'], ['бүсний өнгө', 'details-5'], ['тайзны хувцас', 'details-8']
 ];

@@ -2,7 +2,8 @@
 // No sender ID is stored. Without a QUESTION_LOG binding nothing is recorded.
 import { normalize } from './language.js';
 
-const REASONS = new Set(['fallback', 'clarification', 'website_unavailable', 'post_unavailable', 'image_handover', 'service', 'out_of_scope']);
+// guess: Workers AI chose the answer. unknown_fact: the shop has not told us this yet.
+const REASONS = new Set(['fallback', 'clarification', 'website_unavailable', 'post_unavailable', 'image_handover', 'service', 'out_of_scope', 'guess', 'unknown_fact']);
 const MAX_ROWS = 2000;
 const KEEP_DAYS = 90;
 // Health and self-harm messages are never kept, whatever the bot replied.
@@ -20,14 +21,15 @@ export function redact(text) {
 }
 
 export function unansweredEntry(message, result, history, channel) {
-  if (!REASONS.has(result?.kind) || typeof message !== 'string') return null;
+  const reason = result?.guessed ? 'guess' : result?.unknownFact ? 'unknown_fact' : result?.kind;
+  if (!REASONS.has(reason) || typeof message !== 'string') return null;
   const previous = history.findLast(turn => turn.role === 'assistant');
   // During an order the customer types a name, phone and address.
   if (previous?.flow?.kind === 'order' || result.flow?.kind === 'order' || SENSITIVE.test(message)) return null;
   const question = redact(message);
   if ((question.match(/\p{L}/gu) || []).length < 2) return null;
-  const key = `${result.kind}:${normalize(question) || question.toLowerCase()}`.slice(0, 320);
-  return { key, question, reason: result.kind, context: previous?.topicId?.slice(0, 120) || null, channel };
+  const key = `${reason}:${normalize(question) || question.toLowerCase()}`.slice(0, 320);
+  return { key, question, reason, context: previous?.topicId?.slice(0, 120) || null, channel };
 }
 
 // A logging failure must never reach the customer.

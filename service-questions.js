@@ -21,7 +21,7 @@ export function serviceQuestion(message) {
  const q=normalize(message),{phone,website,ruralDelivery}=publicStore();
  const call=`Чимгээ · ${phone} 📞`;
 
- if(/\b(?:store ?pay\w*|li[zs]ing\w*|leasing|hesegchil\w*|hesegchlen\w*|huvaaj t[ou]l\w*|zeel(?:eer|er)\b)/.test(q))
+ if(/\b(?:store ?pay\w*|l[iy][zs][ie]ng\w*|leasing|hesegchil\w*|hesegchlen\w*|huvaaj t[ou]l\w*|zeel(?:eer|er)\b)/.test(q))
   return made('service:installment',`Storepay, лизинг эсвэл хувааж төлөх боломжтой эсэхийг захиалахаас өмнө лавлаарай.\n${call}`);
  if(/\b(?:q ?pay\w*|social ?pay\w*|mon ?pay\w*)\b|\bkart(?:aar|aa)? (?:t[ou]l|unsh)/.test(q))
   return made('service:payment',`QPay эсвэл картаар төлөх боломжтой эсэхийг төлбөр хийхээс өмнө лавлаарай.\n${call}`);

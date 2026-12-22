@@ -206,6 +206,10 @@ export class WebsiteLibrary {
       const doc=await this.storage.get('site:doc:product:'+code);
       return json({product:doc&&!doc.provisional&&Date.now()-Date.parse(doc.checkedAt)<24*3600000?doc:null});
     }
+    if(path==='/website-catalogue'){
+      const records=await this.storage.list({prefix:'site:doc:product:',limit:LIMIT});
+      return json({products:[...records.values()].filter(d=>!d.provisional&&Date.now()-Date.parse(d.checkedAt)<24*3600000).map(d=>({code:d.productCode,name:d.title,text:d.text}))});
+    }
     const {message,history=[],lookupQuery}=await request.json();const docs=await this.storage.list({prefix:'site:doc:',limit:LIMIT});
     return json({result:websiteResult(message,history,[...docs.values()].filter(d=>Date.now()-Date.parse(d.checkedAt)<24*3600000),lookupQuery || message)});
   }

@@ -23,7 +23,14 @@ function word(value){
  const result=matches.length===1?matches[0]:value;
  if(memo.size>=500)memo.clear();memo.set(value,result);return result;
 }
+// Phone-keyboard habits: x for х, c for ц, 4 for ч, 6 for ш. Sizes and product codes stay as typed.
+const latinX=new Set(['xs','xl','xxs','xxl','xxxs','xxxl','max','text','fax','box','sex','next','six','taxi','tax','luxury','fix','mix','extra','express','facebook']);
+function chatSpelling(value){
+ if(/^[46][aeiou]/.test(value)&&!/^[46](?:iin|n|d|t|oo|uu)$/.test(value))value=(value[0]==='4'?'ch':'sh')+value.slice(1);
+ if(/\d/.test(value)||latinX.has(value))return value;
+ return value.replace(/x/g,'h').replace(/^c(?=ag|eej|en[ht]|am[ct]|uv|ud|ah|ai)/,'ts').replace(/^tsamc/,'tsamts');
+}
 export function normalize(text){
- const clean=text.normalize('NFKC').toLowerCase().replace(/[а-яёөү]/g,c=>alphabet[c]).replace(/w/g,'v').replace(/kh/g,'h').replace(/[^a-z0-9%]+/g,' ').trim().replace(/\s+/g,' ');
+ const clean=text.normalize('NFKC').toLowerCase().replace(/[а-яёөү]/g,c=>alphabet[c]).replace(/w/g,'v').replace(/kh/g,'h').replace(/[^a-z0-9%]+/g,' ').trim().replace(/\s+/g,' ').replace(/[^ ]+/g,chatSpelling);
  return clean.split(' ').map(word).join(' ').replace(/\bhaan(?=\s+(?:baidag|bdag|baidgiin)\b)/g,'haana').replace(/\bhaan(?:a)?(?:baidag|bdag|baidgiin)\b/g,'haana baidag');
 }

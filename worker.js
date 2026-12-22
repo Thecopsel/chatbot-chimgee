@@ -12,6 +12,8 @@ import { historyFrom, assistantTurn, openingTurn, freshReply, officialOrderLinks
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 import { checkMetaConnection } from './connection-check.js';
+import { Understanding, understandUnanswered } from './understand.js';
+import { answerWithCatalogue } from './catalogue-overview.js';
 import { recordUnanswered, purgeUnanswered } from './unanswered.js';
 
 const MAX_BODY = 65536;
@@ -71,7 +73,19 @@ function validEvent(event) {
     && !event.message?.is_echo && typeof event.message?.mid === 'string' && event.message.mid.length > 0 && event.message.mid.length <= 512
     && (typeof event.message.text === 'string' || Array.isArray(event.message.attachments));
 }
+// The website chat cannot pass a conversation to staff, so it must not say that it does.
+function handoverOnWeb({ requestHandover, ...result }) {
+  const { phone, pageId } = publicStore();
+  const contact = `Ажилтантай ${phone} дугаараар, эсвэл Messenger-ээр холбогдоорой: https://m.me/${pageId}`;
+  if (!/хүсэлт\S* (?:одоо )?илгээж байна/.test(result.reply)) return { ...result, requestHandover };
+  return { ...result, reply: result.topicId === 'shop-6' ? contact : `${result.reply.replace(/\s*Ажилтантай холбох хүсэлт (?:одоо )?илгээж байна\./, '')}\n${contact}` };
+}
 async function customerAnswer(message, history, env, messenger = false) {
+  const known = await answerWithCatalogue(message, history, await knownAnswer(message, history, env, messenger), env);
+  const result = await understandUnanswered(message, history, known, env);
+  return result.requestHandover && !messenger ? handoverOnWeb(result) : result;
+}
+async function knownAnswer(message, history, env, messenger) {
   const base = answer(message, history);
   if (base.serviceAction && !messenger) {
     const {serviceAction, requestHandover, ...safe}=base;
@@ -84,6 +98,7 @@ async function customerAnswer(message, history, env, messenger = false) {
     if (['website','website_unavailable'].includes(product.kind)) return freshReply(product,history);
   }
   if (['order_link','shopping_dialog','catalog_link','image_help'].includes(base.kind)) return base;
+  if (base.kind==='knowledge') return base;
   if (base.kind==='request_flow' || base.kind==='shopping' && base.topicId==='sizes-1') return base;
   const site = await answerWithWebsite(message, history, base, env);
   if (site.kind === 'website') return freshReply(site, history);
@@ -218,7 +233,7 @@ export class MessengerSession {
   async fetch(request) {
     if (new URL(request.url).pathname === '/store-orders') return this.orders.fetch(request);
     if (['/comment-enqueue', '/comments-status'].includes(new URL(request.url).pathname)) return this.comments.fetch(request);
-    if (['/website-sync', '/website-status', '/website-search', '/website-product'].includes(new URL(request.url).pathname)) {
+    if (['/website-sync', '/website-status', '/website-search', '/website-product', '/website-catalogue'].includes(new URL(request.url).pathname)) {
       if (new URL(request.url).pathname !== '/website-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('site:meta');
         if ((!meta || meta.state !== 'ready' || meta.catalogueVersion !== 7) && (!meta?.attemptAt || Date.now() - meta.attemptAt >= 60000)) this.state.waitUntil(this.website.sync());
@@ -233,6 +248,7 @@ export class MessengerSession {
       }
       return this.posts.fetch(request);
     }
+    if (new URL(request.url).pathname === '/understand') return new Understanding(this.storage, this.env).fetch(request);
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/enqueue') return json(404, { error: 'Not found' });
     const event = await request.json();
     if (!validEvent(event)) return json(400, { error: 'Invalid message' });

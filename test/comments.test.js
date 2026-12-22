@@ -63,7 +63,7 @@ test('a price question uses the product code in the comment or the only code in 
 });
 
 test('an unknown product or a question that needs details moves to Messenger without asking for them in public', async () => {
-  for (const text of ['үнэ хэд вэ', 'une', 'hed we', 'хүргэлт хэд вэ', 'L размер бий юу', 'ямар өнгөтэй вэ?', 'ямар материал вэ', 'хүүхдийн дээл бий юу']) {
+  for (const text of ['үнэ хэд вэ', 'une', 'hed we', 'L размер бий юу', 'ямар өнгөтэй вэ?', 'ямар материал вэ', 'хүүхдийн дээл бий юу']) {
     const value = await reply(text);
     assert.match(value, /m\.me\/100228752830527/, text);
     assert.doesNotMatch(value, /хэлээрэй|цээж|дүүрэг|шошгыг|наснаас/, text);

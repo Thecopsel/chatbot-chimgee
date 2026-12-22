@@ -162,7 +162,7 @@ test('the post library returns the product codes of one post', async () => {
 test('the connection check reports what comment replies still need, without identities', async () => {
   const check = (scopes, fields) => checkCommentAccess(config, PAGE, async url => url.pathname.endsWith('/debug_token')
     ? Response.json({ data: { scopes, user_id: 'private-user' } })
-    : Response.json({ data: [{ id: 'other-app', subscribed_fields: ['feed'] }, { id: '1879869440098166', subscribed_fields: fields }] }));
+    : Response.json({ data: [{ id: 'other-app', subscribed_fields: ['feed'] }, { id: '1149248517685222', subscribed_fields: fields }] }));
   assert.deepEqual(await check(['pages_messaging', 'pages_read_engagement'], ['messages']), { feedSubscribed: false, missingPermissions: ['pages_manage_engagement', 'pages_read_user_content', 'pages_manage_metadata'] });
   assert.deepEqual(await check(['pages_manage_engagement', 'pages_read_user_content', 'pages_read_engagement', 'pages_manage_metadata'], ['messages', 'feed']), { feedSubscribed: true, missingPermissions: [] });
   assert.deepEqual(await checkCommentAccess(config, PAGE, async () => { throw new Error('offline'); }), { feedSubscribed: null, missingPermissions: null });

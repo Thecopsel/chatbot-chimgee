@@ -73,7 +73,7 @@ Cloud environment-ийн variables/secrets нь Workers Secrets-д өөрөө о
 
 ## 5. Meta webhook
 
-Meta App ID: `1879869440098166`. Messenger API Settings → Configure webhooks:
+Meta App ID: `1149248517685222`. Messenger API Settings → Configure webhooks:
 
 - Callback URL: CLI-ээс гарсан Worker HTTPS хаягийн араас `/webhook`.
 - Verify token: Worker Secret-д тохируулсан ижил утга.
@@ -97,7 +97,7 @@ Verify and save хийсний дараа Chimeg Fashion Page-ийг холбо�
 
 Ажиллуулахад Meta талд:
 
-1. App-ийн Webhooks → Page хэсэгт `feed` талбарыг subscribe хийнэ.
+1. App `1149248517685222` (chimegee chatbot)-ийн Webhooks → Page хэсэгт `feed` талбарыг subscribe хийнэ. App солигдвол `connection-check.js` дахь ID-г бас солино.
 2. Page token-д `pages_manage_engagement`, `pages_read_user_content`, `pages_read_engagement`, `pages_manage_metadata` эрх нэмж, шинэ token-ийг `META_PAGE_ACCESS_TOKEN` secret-д солино. `pages_messaging` эрхийг хасаж болохгүй.
 3. Page-ийг App-д холбосон тохиргоонд `messages`-ийн хажуугаар `feed` сонгоно.
 

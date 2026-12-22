@@ -23,7 +23,7 @@ export async function checkMetaConnection(env, expectedPageId, fetcher = fetch.b
   } catch { return { credentials: 'network_error', pageMatches: null }; }
 }
 
-const APP_ID = '1879869440098166';
+const APP_ID = '1149248517685222';
 const COMMENT_PERMISSIONS = ['pages_manage_engagement', 'pages_read_user_content', 'pages_read_engagement', 'pages_manage_metadata'];
 // What comment replies still need. Returns permission names and booleans only; null means it could not be checked.
 export async function checkCommentAccess(env, pageId, fetcher = fetch.bind(globalThis)) {

@@ -73,7 +73,7 @@ Cloud environment-ийн variables/secrets нь Workers Secrets-д өөрөө о
 
 ## 5. Meta webhook
 
-Meta App ID: `1879869440098166`. Messenger API Settings → Configure webhooks:
+Meta App ID: `1149248517685222`. Messenger API Settings → Configure webhooks:
 
 - Callback URL: CLI-ээс гарсан Worker HTTPS хаягийн араас `/webhook`.
 - Verify token: Worker Secret-д тохируулсан ижил утга.
@@ -88,6 +88,20 @@ Verify and save хийсний дараа Chimeg Fashion Page-ийг холбо�
 4. `data/knowledge.js`: ерөнхий сэдэв.
 
 Шинэчлээд `npm test`, `npm run build:worker`, `npm run test:worker-runtime`, дараа нь `npm run deploy:worker` ажиллуул. Адил Worker нэртэй deploy нь тохиргооноос хамаарч одоогийн хаягаар шинэ код гаргана. Зассан файл өөрөө нийтлэгддэггүй. Durable Object-ийн migration tag болон binding нэрийг өгөгдөл хадгалах зорилгогүйгээр бүү соль.
+
+## Постын комментод хариулах
+
+`comments.js` нь Page-ийн өөрийн постод ирсэн шинэ комментод нээлттэй хариулна. Утас, хаяг, цаг, захиалга зэрэг баримттай асуултад шууд хариулж, үнийн асуултад коммент эсвэл пост дахь цорын ганц барааны кодоор үнийг олно. Бараа тодорхойгүй эсвэл хувийн мэдээлэл хэрэгтэй бол `m.me` холбоос өгнө. Магтаал, найзаа tag хийсэн, гомдол, хувийн захиалга, ойлгоогүй комментод дуугүй үлдэнэ.
+
+Нэг комментод нэг л хариулт; нэг хүнд нэг пост дээр өдөрт 3, Page даяар цагт 30 хүртэл. Сүлжээний үр дүн тодорхойгүй бол давхар бичихгүйн тулд дахин оролдохгүй.
+
+Ажиллуулахад Meta талд:
+
+1. App `1149248517685222` (chimegee chatbot)-ийн Webhooks → Page хэсэгт `feed` талбарыг subscribe хийнэ. App солигдвол `connection-check.js` дахь ID-г бас солино.
+2. Page token-д `pages_manage_engagement`, `pages_read_user_content`, `pages_read_engagement`, `pages_manage_metadata` эрх нэмж, шинэ token-ийг `META_PAGE_ACCESS_TOKEN` secret-д солино. `pages_messaging` эрхийг хасаж болохгүй.
+3. Page-ийг App-д холбосон тохиргоонд `messages`-ийн хажуугаар `feed` сонгоно.
+
+Шалгах: `/connection-check` → `comments.feedSubscribed: true`, `missingPermissions: []` (`null` бол шалгаж чадаагүй). Үүнд App түвшний `feed` subscription болон App Review ордоггүй. `/comments-status` нь ирсэн, хариулсан, дуугүй үлдсэн, амжилтгүй болсон тоог текст, ID-гүй харуулна. Унтраах бол `feed` subscription-ийг авна.
 
 ## Хадгалалт, хязгаарлалт
 

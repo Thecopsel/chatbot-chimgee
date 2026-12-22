@@ -5,13 +5,20 @@ function near(a,b) {
  if(a===b)return true;if(Math.abs(a.length-b.length)>1)return false;
  let i=0,j=0,errors=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue;}if(++errors>1)return false;if(a.length>=b.length)i++;if(b.length>=a.length)j++;}return errors+a.length-i+b.length-j<=1;
 }
+// "200 myngand", "200k", "1.5 сая", "200,000₮" are money, never centimetres.
+export function moneyAmounts(text) {
+ const q=text.normalize('NFKC').toLowerCase().replace(/(\d)[, ](?=\d{3}(?:\D|$))/g,'$1');
+ return [...q.matchAll(/(\d+(?:[.,]\d+)?)\s*(мянг|м[ыи]нг|m(?:ya|y|ia|i)ng|[kк](?!\p{L})|сая|saya)?/gu)]
+  .map(([,number,unit])=>Math.round(Number(number.replace(',','.'))*(!unit?1:/^(?:сая|saya)$/.test(unit)?1e6:1e3)))
+  .filter(n=>n>=10000&&n<=10000000);
+}
 export function shoppingIntent(message,history=[]) {
  const q=normalize(message),words=q.split(' ');
  const has=(...aliases)=>words.some(w=>aliases.some(a=>w===a||(a.length>=4&&w.startsWith(a))||(a.length>=5&&w.length>=4&&near(w,a))));
  const garment=has('deel','hunnu','hunuu','hunnuu','huvtsas','huwtsas');
  const female=has('emegtei','emgtei','emegte','emegti'),male=has('eregtei','eregte'),child=has('huuhdiin','huuhed');
  const silk=has('torgon','torgo','torgn'),thin=has('nimgen','nimge','nimgn'),hunnu=has('hunnu','hunuu','hunnuu');
- const heightMatch=message.match(/(?:^|\s)(1[2-9]\d|2[0-2]\d)\s*(?:cm|sm|см|сантиметр)?(?=$|[^\d])/i);
+ const heightMatch=message.match(/(?:^|\s)(1[2-9]\d|2[0-2]\d)\s*(?:cm|sm|см|сантиметр)?(?=$|[^\d])(?!\s*(?:мянг|м[ыи]нг|m(?:ya|y|ia|i)ng|[kк](?!\p{L})|₮|төг|t[uo]g))/iu);
  const weightMatch=message.match(/(?:^|[^\d])(\d{2,3}(?:[.,]\d+)?)\s*(?:kg|кг)(?=$|[^a-zа-я])/i);
  const hasNumbers=Boolean(heightMatch||weightMatch);
  const last=history.findLast(x=>x.role==='assistant');
@@ -62,7 +69,8 @@ export function shoppingDialog(message,history=[]) {
  if(/^(?:za )?bayar(?:lalaa|rlalaa|laa)|^thank|^(?:sain|hi|hello|bayartai|bye)(?: |$)/.test(q))return null;
  if(last?.detailOffered && /^(?:tiim|tegii|delgerengui|ugui|no)$/.test(q))return null;
  if(/^(?:bolih|bolyo|tses|menu|home)$/.test(q))return null;
- if(f?.step==='result' && (/\b(?:1[2-9]\d|2[0-2]\d)\s*(?:cm|sm)?\b|\d+\s*kg/.test(q) || /^\d{2,3} \d{2,3} \d{2,3}(?: cm| sm)?$/.test(q)))return null;
+ const money=moneyAmounts(message);
+ if(f?.step==='result' && !money.length && (/\b(?:1[2-9]\d|2[0-2]\d)\s*(?:cm|sm)?\b|\d+\s*kg/.test(q) || /^\d{2,3} \d{2,3} \d{2,3}(?: cm| sm)?$/.test(q)))return null;
  const suggest=/san(?:a)?l.*bolgo|songo.*tusla|nadad.*(?:taarah|tusla)|yu avbal|yamar.*avbal|yamar.*zuvluh|songolt.*zuvlu/.test(q);
  const day=/\b(?:udur tut(?:am)?|odr tut(?:am)?|odor tut(?:am)?|odor dutam|udur dutam|odr dutam|udur|odor|ajil|ajild|ajildaa|daily|casual)\b/.test(q);
  const occasion=/\b(?:bayar|bayart|bayariin|bayartaa|naadam\w*|tsagaan\w*|hurim\w*|goel\w*|yoslol\w*)\b/.test(q);
@@ -71,12 +79,14 @@ export function shoppingDialog(message,history=[]) {
   const updatedGender=gender && gender!==f.data.gender;
   const updatedOccasion=day && f.data.occasion!=='өдөр тутам' || occasion && f.data.occasion!=='баяр ёслол';
   const preference=/\b(?:huh|hoh|tsenher|har|tsagaan|daruu|minimal|engiin|goel|hatgamal|modern|orchin|ulamjlalt)\b/.test(q);
-  const budget=/\d{4,}|\b\d{2,3}\s*(?:k|myanga|myangan)\b/.test(q);
+  const budget=money.length>0;
   const rejected=/taalagda.*gui|\b(?:uur|oor)(?: zagvar| yum)?\b/.test(q);
   if(!suggest && !updatedGender && !updatedOccasion && !preference && !budget && !rejected)return null;
  }
 
- if(!f&&!suggest&&!day&&!occasion){
+ const budgetAsk=!f&&money.length>0&&!/\d\s*(?:kg|cm|sm)\b|hyamdral/.test(q)&&/\b(?:bagt\w*|dotor|hurtel\w*|t[ou]s[ou]?v\w*|orchim|doosh|deel\w*|huvtsas\w*)\b/.test(q);
+ const giftAsk=!f&&/\b(?:beleg\w*|belgend|belgiin|gift)\b/.test(q)&&q.includes(' ')&&!/\b(?:boodol\w*|kart\w*|card|dagal\w*|uramshuul\w*)\b/.test(q);
+ if(!f&&!suggest&&!day&&!occasion&&!budgetAsk&&!giftAsk){
   if(/\b(?:online delguur|onlain delguur|onlayn delguur|online shop|hudaldan avalt|hudaldan avah|shopping|delguuriin tuhai)\b/.test(q) || q==='delguur')return result('Бид монгол дээл, үндэсний хувцас санал болгодог. Та өөртөө эсвэл бэлгэнд сонгох уу?','who');
   if(/yaj.*(?:avah|zahialah|hudaldan)|herhen.*(?:avah|zahialah)|avmaar baina/.test(q))return result('Загвараа сонгоод захиалгын хуудсанд хүсэлтээ илгээнэ. Та ямар хувцас сонирхож байна вэ?','who');
   if(/yuu? zardag|yamar baraa|yamar huvtsas|yuu? baidag|tanaih yuu?/.test(q))return result('Манайх монгол дээл, үндэсний хувцас хийдэг. Өдөр тутмын эсвэл баярын загвар сонирхож байна уу?','occasion');
@@ -88,21 +98,19 @@ export function shoppingDialog(message,history=[]) {
  if(day)data.occasion='өдөр тутам';else if(occasion)data.occasion='баяр ёслол';
  if(!data.occasion && suggest && /udur tut|odor tut|odor dutam|udur dutam|ajild/.test(previous))data.occasion='өдөр тутам';
  if(!data.gender && suggest){if(/emeg|emgtei/.test(previous))data.gender='эмэгтэй';else if(/ereg/.test(previous))data.gender='эрэгтэй';}
- const moneyText=normalize(message.replace(/(\d)[, ](?=\d{3}(?:\D|$))/g,'$1'));
- const statedBudget=[...moneyText.matchAll(/\b(\d{2,7})\s*(myanga|myangan|k)?\b/g)].map(x=>Number(x[1])*(x[2]?1000:1)).filter(n=>n>=10000&&n<=10000000);
- if(statedBudget.length)data.budget=String(Math.max(...statedBudget));
+ if(money.length)data.budget=String(Math.max(...money));
+ if(giftAsk&&!data.gender)data.gender=/\b(?:eej\w*|emee\w*|egch\w*|ehner\w*)\b/.test(q)?'эмэгтэй':/\b(?:aav\w*|n[ou]h[ou]r\w*|[ou]v[ou]{2}\w*)\b/.test(q)?'эрэгтэй':undefined;
+ const opening=giftAsk?'Бэлгэнд сонгоход тань тусалъя. ':budgetAsk?`${Number(data.budget).toLocaleString('en-US')}₮-ийн төсөв гэж ойлголоо. `:'';
  if(f?.step==='who' && /uurtuu|oortoo|belgend|belegend/.test(q))return result('Эмэгтэй, эрэгтэй эсвэл хүүхдийн загвар уу?','who',data);
- if(!data.gender)return result('Эмэгтэй, эрэгтэй эсвэл хүүхдийн загвар санал болгох уу?','who',data);
- if(!data.occasion)return result('Өдөр тутамд эсвэл баяр ёслолд өмсөх үү?','occasion',data);
+ if(!data.gender)return result(opening+'Эмэгтэй, эрэгтэй эсвэл хүүхдийн загвар санал болгох уу?','who',data);
+ if(!data.occasion)return result(opening+'Өдөр тутамд эсвэл баяр ёслолд өмсөх үү?','occasion',data);
  if(f?.step==='result' && /taalagda.*gui|uur zagvar|oor zagvar|uur yum|oor yum/.test(q))return result('Өөр чиглэл харъя. Минимал, уламжлалт эсвэл гоёлын хийцээс аль нь танд ойр вэ?','style',data);
  if(f?.step==='style'){
   data.style=/daruu|minimal|engiin/.test(q)?'цэвэрхэн, минимал':/ulamjlalt|classic/.test(q)?'уламжлалт':/goel|hatgamal/.test(q)?'гоёлын':/modern|orchin/.test(q)?'орчин үеийн':null;
   if(!data.style){delete data.style;return result('Та даруухан цэвэрхэн хийц үү, эсвэл чимэглэлтэй загвар уу?','style',data);}
  }
  if(f?.step==='budget' && !data.budget){
-  const amounts=[...normalize(message.replace(/(\d)[, ](?=\d{3}(?:\D|$))/g,'$1')).matchAll(/\b(\d{2,7})\s*(myanga|myangan|k)?\b/g)].map(x=>Number(x[1])*(x[2]?1000:1)).filter(n=>n>=10000&&n<=100000000);
-  if(amounts.length)data.budget=String(Math.max(...amounts));
-  else if(/tusuv.*(?:togtoo|todoorhoigui)|medehgui|hamaagui|alga|tusuvgui|skip/.test(q))data.budget='тогтоогоогүй';
+  if(/tusuv.*(?:togtoo|todoorhoigui)|medehgui|hamaagui|alga|tusuvgui|skip/.test(q))data.budget='тогтоогоогүй';
   else return result('Ойролцоогоор хэдэн төгрөгт багтаах вэ? Төсөв тогтоогоогүй байж болно.','budget',data);
  }
  if(!data.budget)return result('Ойролцоогоор хэдэн төгрөгт багтаах вэ?','budget',data);

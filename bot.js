@@ -3,6 +3,7 @@ import {conversationReply} from './dialogue.js';
 import { normalize, registerKnownWords } from './language.js';
 import { adviceAnswer } from './shopping-advice.js';
 import { requestFlow } from './service-flow.js';
+import { serviceQuestion } from './service-questions.js';
 import { shoppingIntent, shoppingDialog, catalogRequest } from './shopping.js';
 import { detailAccepted, freshReply } from './conversation.js';
 import { categories as libraryCategories, topics as libraryTopics } from './data/knowledge.js';
@@ -275,6 +276,8 @@ function rawAnswer(message, history = []) {
   if (photos) return photos;
   const request = requestFlow(message, history);
   if (request) return request;
+  const service = !topicByTitle.has(normalize(message)) && serviceQuestion(message);
+  if (service) return service;
   const contactQuery=normalize(message);
   if(/\b(?:hayag|bairshil|haana baidag)\b/.test(contactQuery)&&/\b(?:utas|dugaar|phone)\b/.test(contactQuery)&&!/facebook|battery|hacked/.test(contactQuery))return make(`📍 ${publicStore().address}\nЧимгээ · ${publicStore().phone} 📞`,[],'answer',{topicId:'shop-3'});
   const dialog = (!topicByTitle.has(normalize(message)) || lastAssistantMessage(history)?.flow?.kind==='recommend') && shoppingDialog(message, history);

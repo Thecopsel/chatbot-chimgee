@@ -5,7 +5,7 @@ const variants={...wordVariants,sainbnuu:'sain uu',snbnu:'sain uu',snbnuu:'sain 
 const joined=new Map(joinedPhrases.map(phrase=>[phrase.replace(/ /g,''),phrase]));
 const vocabulary=['utas','unee','belen','uldegdel','hayag','hurgelt','zahialga','razmer','hemjee','dugaar','material','emegtei','eregtei','huuhdiin','torgon','nimgen','hunnu','zagvar','huvtsas','bairshil','ajillah','ongoih','delguur','butsaalt','butsaah','solilt','solih','tulbur','daavuu','oyodol','archilgaa','ugaah'];
 const exact=new Set(vocabulary);
-const known=new Set(['zaavar','zasvar']);
+const known=new Set(['zaavar','zasvar','beleg']);
 export function registerKnownWords(texts){for(const text of texts)for(const word of text.normalize('NFKC').toLowerCase().replace(/[а-яёөү]/g,c=>alphabet[c]).replace(/w/g,'v').replace(/kh/g,'h').split(/[^a-z0-9%]+/))if(word)known.add(word);memo.clear();}
 function oneEdit(a,b){
  if(Math.abs(a.length-b.length)>1)return false;

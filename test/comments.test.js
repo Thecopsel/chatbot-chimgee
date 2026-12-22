@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import worker, { MessengerSession } from '../worker.js';
-import { commentFrom, publicCommentReply } from '../comments.js';
+import { commentFrom, publicCommentReply, skippedChange } from '../comments.js';
 import { checkCommentAccess } from '../connection-check.js';
 import { PagePostLibrary } from '../page-posts.js';
 import { answer } from '../bot.js';
@@ -44,6 +44,29 @@ test('only new customer comments on this Page are accepted', () => {
   ];
   for (const item of rejected) assert.equal(commentFrom(item, PAGE, PAGE), null);
   assert.equal(commentFrom(change('үнэ'), 'another-page', PAGE), null);
+});
+
+test('a skipped Page event is explained without IDs, names or text', async t => {
+  const reason = (...args) => skippedChange(change(...args), PAGE, PAGE);
+  assert.equal(reason('үнэ'), null);
+  assert.deepEqual(reason('үнэ', { from: undefined }), { reason: 'no_author', item: 'comment', verb: 'add' });
+  assert.equal(reason('үнэ', { from: { id: PAGE } }).reason, 'own_page');
+  assert.equal(reason('үнэ', { created_time: 1 }).reason, 'too_old');
+  assert.equal(reason(undefined).reason, 'no_text');
+  assert.equal(reason('x'.repeat(1001)).reason, 'too_long');
+  assert.equal(reason('үнэ', { comment_id: '../me' }).reason, 'bad_id');
+  assert.deepEqual(reason(undefined, { item: 'reaction' }), { reason: 'not_new_comment', item: 'reaction', verb: 'add' });
+  assert.deepEqual(reason('үнэ', { item: 'Болд 99112233', verb: { a: 1 } }), { reason: 'not_new_comment', item: 'other', verb: 'other' });
+  assert.equal(skippedChange(change('үнэ'), 'another-page', PAGE).reason, 'other_page');
+  assert.equal(skippedChange(null, PAGE, PAGE).reason, 'not_feed');
+
+  const lines = [];
+  t.mock.method(console, 'info', line => lines.push(line));
+  const raw = JSON.stringify({ object: 'page', entry: [{ id: PAGE, changes: [change('нууц үг', { from: undefined })] }] });
+  await worker.fetch(new Request('https://example.test/webhook', { method: 'POST', body: raw, headers: { 'x-hub-signature-256': `sha256=${createHmac('sha256', config.META_APP_SECRET).update(raw).digest('hex')}` } }), { ...config, MESSAGE_SESSIONS: {} });
+  const line = lines.find(text => text.includes('comment_skipped'));
+  assert.match(line, /no_author/);
+  assert.doesNotMatch(line, /нууц|900/);
 });
 
 test('shop facts are answered in public', async () => {

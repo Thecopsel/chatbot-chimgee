@@ -14,15 +14,31 @@ const PER_HOUR = 30;
 const ID = /^\d+(?:_\d+)*$/;
 const validId = value => typeof value === 'string' && value.length <= 200 && ID.test(value);
 
-export function commentFrom(change, entryId, pageId) {
+const ITEMS = new Set(['comment', 'reaction', 'like', 'post', 'status', 'photo', 'video', 'share', 'album', 'event', 'note']);
+const VERBS = new Set(['add', 'edited', 'edit', 'remove', 'hide', 'unhide', 'block', 'unblock', 'update']);
+
+// Why a Page event is not answered. Fixed words only, so the logs never hold customer data.
+export function skippedChange(change, entryId, pageId) {
   const value = change?.field === 'feed' && change.value;
-  if (!value || entryId !== pageId || value.item !== 'comment' || value.verb !== 'add') return null;
+  if (!value) return { reason: 'not_feed' };
+  const skip = reason => ({ reason, item: ITEMS.has(value.item) ? value.item : 'other', verb: VERBS.has(value.verb) ? value.verb : 'other' });
+  if (entryId !== pageId) return skip('other_page');
+  if (value.item !== 'comment' || value.verb !== 'add') return skip('not_new_comment');
   const author = value.from?.id;
   // Without an author we cannot rule out our own reply, which would loop.
-  if (!validId(author) || author === pageId || !validId(value.comment_id) || !validId(value.post_id)) return null;
-  if (typeof value.message !== 'string' || !value.message.trim() || value.message.length > 1000) return null;
-  if (Number.isFinite(value.created_time) && Date.now() - value.created_time * 1000 > DAY) return null;
-  return { id: value.comment_id, postId: value.post_id, author, message: value.message.trim(), nested: Boolean(value.parent_id && value.parent_id !== value.post_id) };
+  if (author === undefined || author === null) return skip('no_author');
+  if (author === pageId) return skip('own_page');
+  if (!validId(author) || !validId(value.comment_id) || !validId(value.post_id)) return skip('bad_id');
+  if (typeof value.message !== 'string' || !value.message.trim()) return skip('no_text');
+  if (value.message.length > 1000) return skip('too_long');
+  if (Number.isFinite(value.created_time) && Date.now() - value.created_time * 1000 > DAY) return skip('too_old');
+  return null;
+}
+
+export function commentFrom(change, entryId, pageId) {
+  if (skippedChange(change, entryId, pageId)) return null;
+  const { value } = change;
+  return { id: value.comment_id, postId: value.post_id, author: value.from.id, message: value.message.trim(), nested: Boolean(value.parent_id && value.parent_id !== value.post_id) };
 }
 
 // Complaints and personal orders belong to a person, not to an automatic public reply.

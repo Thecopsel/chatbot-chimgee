@@ -4,6 +4,8 @@ import { productCard } from './messenger-product.js';
 import { codesIn, mentionsProductCode } from './product-catalog.js';
 import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerImageQuestion } from './image-assistance.js';
 import { OrderStore, handleOrderApi } from './orders.js';
+import { CommentQueue, commentFrom } from './comments.js';
+import { checkCommentAccess } from './connection-check.js';
 import { WebsiteLibrary, answerWithWebsite } from './website.js';
 import { PagePostLibrary, answerWithPosts } from './page-posts.js';
 import { historyFrom, assistantTurn, openingTurn, freshReply, officialOrderLinks } from './conversation.js';
@@ -113,7 +115,8 @@ export default {
         const budget = await env.CHAT_RATE_LIMITER.limit({ key: 'read-only-meta-connection-check' });
         if (!budget.success) return json(429, { error: 'Түр хүлээгээд дахин шалгана уу.' });
         const meta = await checkMetaConnection(env, publicStore().pageId);
-        return json(200, { release: 'shop-image-context-v8', checks: configurationChecks(env), meta, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
+        const comments = await checkCommentAccess(env, publicStore().pageId);
+        return json(200, { release: 'shop-image-context-v8', checks: configurationChecks(env), meta, comments, note: 'Read-only credential/Page check. Does not prove pages_messaging permission, webhook subscriptions, conversation control, or App Review approval.' });
       }
       if (request.method === 'GET' && url.pathname === '/website-status') {
         const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
@@ -123,6 +126,10 @@ export default {
         const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('page-post-library'));
         const response = await stub.fetch('https://internal/posts-status');
         return json(200, await response.json());
+      }
+      if (request.method === 'GET' && url.pathname === '/comments-status') {
+        const stub = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('comment-replies'));
+        return json(200, await (await stub.fetch('https://internal/comments-status')).json());
       }
       if (request.method === 'GET' && url.pathname === '/api/store') return json(200, publicStore());
       if (request.method === 'GET' && url.pathname === '/api/topics') return json(200, catalog());
@@ -170,6 +177,17 @@ export default {
             }
             acceptedEvents++;
           }
+          for (const change of Array.isArray(entry?.changes) ? entry.changes : []) {
+            const comment = commentFrom(change, entry.id, publicStore().pageId);
+            if (!comment) { ignoredEvents++; continue; }
+            const id = env.MESSAGE_SESSIONS.idFromName('comment-replies');
+            const response = await env.MESSAGE_SESSIONS.get(id).fetch('https://internal/comment-enqueue', { method: 'POST', body: JSON.stringify(comment) });
+            if (!response.ok) {
+              report('comment_enqueue_failed', { httpStatus: response.status }, 'warn');
+              return json(503, { error: 'Comment queue unavailable; retry later' });
+            }
+            acceptedEvents++;
+          }
         }
         report('webhook_received', { acceptedEvents, ignoredEvents, standbyEvents });
         return json(200, { received: true, acceptedEvents, ignoredEvents, standbyEvents });
@@ -196,9 +214,10 @@ export default {
 // One durable session per Page/sender, with persistent jobs and numeric-menu history.
 // SQLite-backed Durable Objects support the transactional KV API used here.
 export class MessengerSession {
-  constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; this.posts = new PagePostLibrary(this.storage, env, publicStore().pageId, fetcher); this.website = new WebsiteLibrary(this.storage, fetcher); this.orders = new OrderStore(this.storage); }
+  constructor(state, env, fetcher = fetch) { this.state = state; this.storage = state.storage; this.env = env; this.fetcher = fetcher.bind(globalThis); this.processing = null; this.posts = new PagePostLibrary(this.storage, env, publicStore().pageId, fetcher); this.website = new WebsiteLibrary(this.storage, fetcher); this.orders = new OrderStore(this.storage); this.comments = new CommentQueue(this.storage, env, fetcher, message => customerAnswer(message, [], env, true)); }
   async fetch(request) {
     if (new URL(request.url).pathname === '/store-orders') return this.orders.fetch(request);
+    if (['/comment-enqueue', '/comments-status'].includes(new URL(request.url).pathname)) return this.comments.fetch(request);
     if (['/website-sync', '/website-status', '/website-search', '/website-product'].includes(new URL(request.url).pathname)) {
       if (new URL(request.url).pathname !== '/website-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('site:meta');
@@ -206,7 +225,7 @@ export class MessengerSession {
       }
       return this.website.fetch(request);
     }
-    if (['/posts-sync', '/posts-status', '/posts-search', '/posts-match-image'].includes(new URL(request.url).pathname)) {
+    if (['/posts-sync', '/posts-status', '/posts-search', '/posts-match-image', '/posts-codes'].includes(new URL(request.url).pathname)) {
       // Bootstrap in the background; customer replies never wait on the Graph crawl.
       if (new URL(request.url).pathname !== '/posts-sync' && typeof this.state.waitUntil === 'function') {
         const meta = await this.storage.get('posts:meta');
@@ -259,6 +278,7 @@ export class MessengerSession {
   }
   async alarm() {
     if (await this.storage.get('store:initialized')) return this.orders.alarm();
+    if (await this.storage.get('comments:sequence')) return this.comments.alarm();
     if (this.processing) return this.processing;
     this.processing = this.processOne().catch(async () => {
       // Storage/setup errors occur outside the provider-send try block as well.

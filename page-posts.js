@@ -93,6 +93,11 @@ export class PagePostLibrary {
     const path = new URL(request.url).pathname;
     if (path === '/posts-sync') return json(await this.sync());
     if (path === '/posts-status') return json(await this.status());
+    if (path === '/posts-codes') {
+      const { postId } = await request.json();
+      const post = typeof postId === 'string' ? await this.storage.get(`post:${postId}`) : null;
+      return json({ codes: post ? [...new Set(productCodes(post.message))] : [] });
+    }
     if(path==='/posts-match-image') {
       const body=await request.json();
       const references=Array.isArray(body.references)?body.references.filter(x=>typeof x==='string'&&x.length<300).slice(0,10):[];

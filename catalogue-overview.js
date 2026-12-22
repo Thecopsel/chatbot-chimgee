@@ -2,11 +2,13 @@
 import { normalize } from './language.js';
 import { codesIn } from './product-catalog.js';
 import { publicStore } from './data/shop.js';
+import store from './data/store.json' with { type: 'json' };
 
 const shopLink = () => new URL('?view=shop', publicStore().website).href;
 const money = value => `${value.toLocaleString('en-US')}₮`;
 const LIST = /\b(?:yamar|yuu?|ymar|belen)\b.*\b(?:deel\w*|zagvar\w*|baraa\w*|huvtsas\w*|hantaaz\w*|tsamts\w*)\b.*\b(?:baigaa|bga|bnu|baina|bii|baidag|bdag|zardag|bn)\b/;
 const CHEAPEST = /\bhamgiin (?:hyamd|hymd|hyamdhan|hymdhan|baga une)\w*/;
+const ASKS_PRICE = /\b(?:hed|hediin|une\w*|ontei)\b/;
 const DEAREST = /\bhamgiin (?:unetei|ontei|undur une|ih une)\w*/;
 
 export function products(records) {
@@ -48,7 +50,8 @@ export function overview(query, records) {
   if (!found.length) return `Яг ийм бэлэн загвар сайтад одоогоор алга. Захиалгаар оёулах боломжийг ажилтнаас лавлаж болно.\nОдоо байгаа бусад загвар:\n${shopLink()}`;
   const extreme = CHEAPEST.test(query) ? Math.min(...found.map(item => item.price)) : DEAREST.test(query) ? Math.max(...found.map(item => item.price)) : null;
   if (extreme) return `${CHEAPEST.test(query) ? 'Хамгийн хямд' : 'Хамгийн өндөр үнэтэй'} нь:\n${lines(found.filter(item => item.price === extreme))}\nКодыг нь бичвэл зураг, размер, үлдэгдлийг харуулъя.`;
-  return `Одоо сайтад байгаа загвар:\n${lines(found)}\nКодыг нь бичвэл зураг, размер, үлдэгдлийг харуулъя.`;
+  const usual = filter.kind === 'дээл' && filter.gender !== 'хүүхд' && ASKS_PRICE.test(query) ? `Манай дээл ихэвчлэн ${store.prices.deel}.\n` : '';
+  return `${usual}Одоо сайтад байгаа загвар:\n${lines(found)}\nКодыг нь бичвэл зураг, размер, үлдэгдлийг харуулъя.`;
 }
 export function matches(data, records) {
   const budget = Number(data.budget);
@@ -64,7 +67,7 @@ export async function answerWithCatalogue(message, history, result, env) {
   if (!env.MESSAGE_SESSIONS || codesIn(message).length || result.requestHandover) return result;
   const query = normalize(message);
   const finished = result.kind === 'shopping_dialog' && result.flow?.step === 'result';
-  const asksPrice = ['shop-7', 'shop-8'].includes(result.topicId) && result.kind === 'answer';
+  const asksPrice = ['shop-7', 'shop-8'].includes(result.topicId) && result.kind === 'answer' || result.topicId === 'kb:deel-price';
   const asksList = CHEAPEST.test(query) || DEAREST.test(query) || LIST.test(query) && !['service', 'image_help', 'catalog_link'].includes(result.kind) && !/material|daavuu|ungu|ongo|razmer/.test(query);
   if (!finished && !asksPrice && !asksList) return result;
   let records;

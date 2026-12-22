@@ -72,7 +72,7 @@ test('structured history is validated and user turns cannot inject assistant cho
 const questions = [
   ['УТАС ХЭД ВЭ ЭЭ', 'shop-2'], ['utas hed wee', 'shop-2'], ['утсаа өгөөч', 'shop-2'], ['dugaaraa uguuch', 'shop-2'],
   ['хаана байрладаг юм бэ', 'shop-3'], ['hayagaa uguuch', 'shop-3'], ['ажлын цаг', 'shop-4'],
-  ['эмэгтэй дээлний үнэ хэд вэ', 'shop-7'], ['ymar unetei', 'shop-7'], ['бэлэн дээл байгаа юу', 'shop-8'],
+  ['эмэгтэй дээлний үнэ хэд вэ', 'kb:deel-price'], ['ymar unetei', 'shop-7'], ['бэлэн дээл байгаа юу', 'shop-8'],
   ['ymar razmer', 'sizes-1'], ['цээжээ яаж хэмжих вэ', 'sizes-2'], ['huuhdiin razmer', 'sizes-7'],
   ['захиалга өгмөөр байна', 'orders-1'], ['huwtsas hiilgeh', 'orders-2'], ['хүргэлттэй юу', 'orders-4'],
   ['Хүргэлтийн үнэ хэд вэ', 'orders-4'], ['дансаа өгөөч', 'kb:account'], ['миний захиалга', 'orders-6'],

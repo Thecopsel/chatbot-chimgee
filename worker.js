@@ -10,6 +10,7 @@ import { historyFrom, assistantTurn, openingTurn, freshReply, officialOrderLinks
 import { answer, catalog } from './bot.js';
 import { publicStore } from './data/shop.js';
 import { checkMetaConnection } from './connection-check.js';
+import { recordUnanswered, purgeUnanswered } from './unanswered.js';
 
 const MAX_BODY = 65536;
 const HISTORY_TTL = 30 * 60 * 1000;
@@ -91,6 +92,7 @@ async function customerAnswer(message, history, env, messenger = false) {
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '0 * * * *') {
+      ctx.waitUntil(purgeUnanswered(env));
       const site = env.MESSAGE_SESSIONS.get(env.MESSAGE_SESSIONS.idFromName('website-library'));
       ctx.waitUntil(site.fetch('https://internal/website-sync', { method: 'POST' }));
     } else {
@@ -98,7 +100,7 @@ export default {
       ctx.waitUntil(stub.fetch('https://internal/posts-sync', { method: 'POST' }));
     }
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
       const itemPage=await productPage(request,env,headers);
@@ -178,7 +180,11 @@ export default {
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json(400, { error: 'Асуултаа 1–4000 тэмдэгтэд багтааж бичнэ үү.' });
       let history;
       try { history = historyFrom(body.history); } catch { return json(400, { error: 'Өмнөх яриаг тань сэргээж чадсангүй. Та чатаа цэвэрлээд дахин оролдоорой.' }); }
-      return json(200, openingTurn(await customerAnswer(body.message.trim(), history, env), history));
+      const message = body.message.trim();
+      const result = await customerAnswer(message, history, env);
+      const saved = recordUnanswered(env, message, result, history, 'web');
+      if (ctx) ctx.waitUntil(saved);
+      return json(200, openingTurn(result, history));
     } catch (error) {
       if (error instanceof RangeError) return json(413, { error: 'Хүсэлт хэт том байна.' });
       console.error('Worker request failed; check runtime configuration.');
@@ -322,6 +328,8 @@ export class MessengerSession {
             : context?.pendingImage && now-context.pendingImage.at<IMAGE_TTL && refersToImage(message)
               ? freshReply(await answerImageQuestion(message,history,context.pendingImage,this.env),history)
               : await customerAnswer(message, history, this.env, true);
+        const saved = recordUnanswered(this.env, message, job.result, history, 'messenger');
+        if (typeof this.state.waitUntil === 'function') this.state.waitUntil(saved);
         if (job.result.serviceAction?.type === 'order_request') {
           const requestKey=`request:${job.event.message.mid}`;
           let record=await this.storage.get(requestKey);

@@ -12,18 +12,36 @@ const MAX_QUEUE = 500;
 const MAX_ATTEMPTS = 4;
 const PER_AUTHOR_POST = 3;
 const PER_HOUR = 30;
+const BLOCKED = 368;
+const MAX_PAUSE = 6 * HOUR;
 const ID = /^\d+(?:_\d+)*$/;
 const validId = value => typeof value === 'string' && value.length <= 200 && ID.test(value);
 
-export function commentFrom(change, entryId, pageId) {
+const ITEMS = new Set(['comment', 'reaction', 'like', 'post', 'status', 'photo', 'video', 'share', 'album', 'event', 'note']);
+const VERBS = new Set(['add', 'edited', 'edit', 'remove', 'hide', 'unhide', 'block', 'unblock', 'update']);
+
+// Why a Page event is not answered. Fixed words only, so the logs never hold customer data.
+export function skippedChange(change, entryId, pageId) {
   const value = change?.field === 'feed' && change.value;
-  if (!value || entryId !== pageId || value.item !== 'comment' || value.verb !== 'add') return null;
+  if (!value) return { reason: 'not_feed' };
+  const skip = reason => ({ reason, item: ITEMS.has(value.item) ? value.item : 'other', verb: VERBS.has(value.verb) ? value.verb : 'other' });
+  if (entryId !== pageId) return skip('other_page');
+  if (value.item !== 'comment' || value.verb !== 'add') return skip('not_new_comment');
   const author = value.from?.id;
   // Without an author we cannot rule out our own reply, which would loop.
-  if (!validId(author) || author === pageId || !validId(value.comment_id) || !validId(value.post_id)) return null;
-  if (typeof value.message !== 'string' || !value.message.trim() || value.message.length > 1000) return null;
-  if (Number.isFinite(value.created_time) && Date.now() - value.created_time * 1000 > DAY) return null;
-  return { id: value.comment_id, postId: value.post_id, author, message: value.message.trim(), nested: Boolean(value.parent_id && value.parent_id !== value.post_id) };
+  if (author === undefined || author === null) return skip('no_author');
+  if (author === pageId) return skip('own_page');
+  if (!validId(author) || !validId(value.comment_id) || !validId(value.post_id)) return skip('bad_id');
+  if (typeof value.message !== 'string' || !value.message.trim()) return skip('no_text');
+  if (value.message.length > 1000) return skip('too_long');
+  if (Number.isFinite(value.created_time) && Date.now() - value.created_time * 1000 > DAY) return skip('too_old');
+  return null;
+}
+
+export function commentFrom(change, entryId, pageId) {
+  if (skippedChange(change, entryId, pageId)) return null;
+  const { value } = change;
+  return { id: value.comment_id, postId: value.post_id, author: value.from.id, message: value.message.trim(), nested: Boolean(value.parent_id && value.parent_id !== value.post_id) };
 }
 
 // Complaints and personal orders belong to a person, not to an automatic public reply.
@@ -88,7 +106,7 @@ export class CommentQueue {
   async fetch(request) {
     if (new URL(request.url).pathname === '/comments-status') {
       const jobs = await this.storage.list({ prefix: 'comment:job:', limit: MAX_QUEUE });
-      return json(200, { queued: jobs.size, received: 0, replied: 0, silent: 0, failed: 0, ...await this.storage.get('comments:stats') });
+      return json(200, { queued: jobs.size, received: 0, replied: 0, silent: 0, failed: 0, ...await this.storage.get('comments:stats'), ...await this.pause() });
     }
     const comment = await request.json();
     if (!validId(comment?.id) || !validId(comment.postId) || !validId(comment.author) || typeof comment.message !== 'string') return json(400, { error: 'Invalid comment' });
@@ -105,6 +123,10 @@ export class CommentQueue {
     if (status === 'busy') return json(429, { error: 'Queue full' });
     if (status === 'queued') { await this.count('received'); await this.storage.setAlarm(now + 25); }
     return json(200, { status });
+  }
+  async pause() {
+    const block = await this.storage.get('comments:block');
+    return block?.until > Date.now() ? { pausedUntil: new Date(block.until).toISOString() } : {};
   }
   async count(name, extra = {}) {
     const stats = await this.storage.get('comments:stats') || {};
@@ -139,6 +161,8 @@ export class CommentQueue {
       if (!text) return this.finish(key, 'silent');
       job.reply = Array.from(text).slice(0, 1900).join('');
     }
+    // Meta has blocked the Page from commenting: leave these comments to staff instead of insisting.
+    if ((await this.pause()).pausedUntil) return this.finish(key, 'paused');
     const now = Date.now();
     const authorKey = `comment:author:${comment.postId}:${comment.author}`;
     const author = await this.storage.get(authorKey);
@@ -152,9 +176,14 @@ export class CommentQueue {
     job.sending = true;
     await this.storage.put(key, job);
     const failure = await this.send(comment.id, job.reply);
-    if (!failure) { log('reply_sent'); return this.finish(key, 'replied'); }
-    const { retry, ...detail } = failure;
-    log('reply_failed', detail, 'warn');
+    if (!failure) { log('reply_sent'); await this.storage.delete('comments:block'); return this.finish(key, 'replied'); }
+    const { retry, title, ...reported } = failure;
+    const detail = { ...reported, hasLink: /https?:\/\//.test(job.reply) };
+    log('reply_failed', { ...detail, ...(title ? { title } : {}) }, 'warn');
+    if (detail.metaCode === BLOCKED) {
+      const length = Math.min((await this.storage.get('comments:block'))?.length * 2 || HOUR, MAX_PAUSE);
+      await this.storage.put('comments:block', { until: now + length, length });
+    }
     job.attempts++;
     if (!retry || job.attempts >= MAX_ATTEMPTS) return this.finish(key, 'failed', { lastFailure: detail });
     await this.storage.put(key, { ...job, sending: false, nextAttemptAt: now + 60000 * 2 ** (job.attempts - 1) });
@@ -177,8 +206,11 @@ export class CommentQueue {
       });
     } catch { return { category: 'network_unknown_result' }; }
     if (response.ok) return null;
-    let code;
-    try { code = (await response.json()).error?.code; } catch { /* Never log provider body. */ }
-    return { httpStatus: response.status, ...(Number.isInteger(code) ? { metaCode: code } : {}), retry: response.status >= 500 || response.status === 429 || RETRY_CODES.has(code) };
+    let error;
+    try { error = (await response.json()).error; } catch { /* Never log provider body. */ }
+    const code = error?.code, subcode = error?.error_subcode;
+    // Only Meta's short title for a block, without links or numbers: it says what the owner must do.
+    const title = code === BLOCKED && typeof error.error_user_title === 'string' ? error.error_user_title.replace(/https?:\/\/\S+|\d{4,}/g, '#').slice(0, 120) : '';
+    return { httpStatus: response.status, ...(Number.isInteger(code) ? { metaCode: code } : {}), ...(Number.isInteger(subcode) ? { metaSubcode: subcode } : {}), ...(title ? { title } : {}), retry: response.status >= 500 || response.status === 429 || RETRY_CODES.has(code) };
   }
 }

@@ -101,7 +101,7 @@ Verify and save хийсний дараа Chimeg Fashion Page-ийг холбо�
 2. Page token-д `pages_manage_engagement`, `pages_read_user_content`, `pages_read_engagement`, `pages_manage_metadata` эрх нэмж, шинэ token-ийг `META_PAGE_ACCESS_TOKEN` secret-д солино. `pages_messaging` эрхийг хасаж болохгүй.
 3. Page-ийг App-д холбосон тохиргоонд `messages`-ийн хажуугаар `feed` сонгоно.
 
-Шалгах: `/connection-check` → `comments.feedSubscribed: true`, `missingPermissions: []` (`null` бол шалгаж чадаагүй). Үүнд App түвшний `feed` subscription болон App Review ордоггүй. `/comments-status` нь ирсэн, хариулсан, дуугүй үлдсэн, амжилтгүй болсон тоог текст, ID-гүй харуулна. Унтраах бол `feed` subscription-ийг авна.
+Шалгах: `/connection-check` → `comments.feedSubscribed: true`, `missingPermissions: []` (`null` бол шалгаж чадаагүй). Үүнд App түвшний `feed` subscription болон App Review ордоггүй. `/comments-status` нь ирсэн, хариулсан, дуугүй үлдсэн, амжилтгүй болсон тоог текст, ID-гүй харуулна. Алгассан event бүрийн шалтгаан Worker log-ийн `comment_skipped` мөрөнд гарна (жишээ нь `no_author`: Meta бичсэн хүнийг ирүүлээгүй, `own_page`: Page-ийн нэрээр бичсэн, `not_new_comment`: reaction, засвар г.м.). Meta 368 кодоор (түр хориг) татгалзвал бот 1, 2, 4, дараа нь 6 цаг коммент бичихээ түр зогсооно (`pausedUntil`, `paused`); нарийн шалтгаан нь `lastFailure.metaSubcode` болон Worker log-ийн `reply_failed` мөрийн `title`-д байна. Унтраах бол `feed` subscription-ийг авна.
 
 ## Хадгалалт, хязгаарлалт
 

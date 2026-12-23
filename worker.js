@@ -4,7 +4,7 @@ import { productCard } from './messenger-product.js';
 import { codesIn, mentionsProductCode } from './product-catalog.js';
 import { IMAGE_TTL, messageImage, refersToImage, imageAcknowledgement, answerImageQuestion } from './image-assistance.js';
 import { OrderStore, handleOrderApi } from './orders.js';
-import { CommentQueue, commentFrom } from './comments.js';
+import { CommentQueue, commentFrom, skippedChange } from './comments.js';
 import { checkCommentAccess } from './connection-check.js';
 import { WebsiteLibrary, answerWithWebsite } from './website.js';
 import { PagePostLibrary, answerWithPosts } from './page-posts.js';
@@ -194,7 +194,11 @@ export default {
           }
           for (const change of Array.isArray(entry?.changes) ? entry.changes : []) {
             const comment = commentFrom(change, entry.id, publicStore().pageId);
-            if (!comment) { ignoredEvents++; continue; }
+            if (!comment) {
+              ignoredEvents++;
+              report('comment_skipped', skippedChange(change, entry.id, publicStore().pageId));
+              continue;
+            }
             const id = env.MESSAGE_SESSIONS.idFromName('comment-replies');
             const response = await env.MESSAGE_SESSIONS.get(id).fetch('https://internal/comment-enqueue', { method: 'POST', body: JSON.stringify(comment) });
             if (!response.ok) {

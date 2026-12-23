@@ -66,7 +66,7 @@ Messenger history 30 минут идэвхгүй үед дараагийн event
 
 Cloudflare Workers хувилбар, deploy болон мэдээлэл шинэчлэх заавар: [docs/cloudflare.md](docs/cloudflare.md).
 
-Вэб чат, мэдлэг хайлт OpenAI эсвэл гаднын AI руу мэдээлэл илгээхгүй. Messenger ашиглахад Meta-тай харилцана. Environment draft-д өмнөх `OPENAI_API_KEY` шаардлага үлдсэн бол settings-ээс устгаж болно; апп үүнийг ашиглахгүй, бөглөх шаардлагагүй.
+Вэб чат, мэдлэг хайлт OpenAI руу мэдээлэл илгээхгүй. Дүрмээр ойлгоогүй асуултад л Cloudflare Workers AI ашиглана: [Мэдлэгийн сан ба AI](docs/knowledge.md). Messenger ашиглахад Meta-тай харилцана. Environment draft-д өмнөх `OPENAI_API_KEY` шаардлага үлдсэн бол settings-ээс устгаж болно; апп үүнийг ашиглахгүй, бөглөх шаардлагагүй.
 
 ## Шалгалт
 

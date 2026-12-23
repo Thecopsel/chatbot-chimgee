@@ -71,8 +71,10 @@ export const shopTopics = groups.flatMap(([category, rows]) => rows.trim().split
   if (!title || !aliases || !answer) throw new Error(`Invalid shop topic: ${category}/${index}`);
   return { id: `${category}-${index + 1}`, category, title, aliases: aliases.split(';'), answer, shop: true };
 }));
+const fields = { 'shop-2': 'phone', 'shop-3': 'address', 'shop-4': 'hours', 'sizes-1': 'sizeGuide', 'orders-3': 'productionLeadTime', 'orders-4': 'deliveryPolicy', 'orders-5': 'paymentPolicy', 'orders-7': 'returnPolicy' };
+// A store.json fact is the complete answer, so no longer version is offered.
+export const hasStoreFact = topic => typeof store[fields[topic.id]] === 'string' && Boolean(store[fields[topic.id]].trim());
 export function shopAnswer(topic, detailed = false) {
-  const fields = { 'shop-2': 'phone', 'shop-3': 'address', 'shop-4': 'hours', 'sizes-1': 'sizeGuide', 'orders-3': 'productionLeadTime', 'orders-4': 'deliveryPolicy', 'orders-5': 'paymentPolicy' };
   let text = customerReply(topic, detailed);
   const value = store[fields[topic.id]];
   if (typeof value === 'string' && value.trim()) text = value;

@@ -2,7 +2,7 @@ import {formatText,presentReply} from './text-format.js';
 import store from './data/store.json' with { type: 'json' };
 // Menu context is structured metadata, never appended as boilerplate to visible replies.
 export function assistantTurn(result) {
-  return { role: 'assistant', content: result.reply.slice(0, 4000), choices: (result.suggestions || []).slice(0, 16), ...(result.topicId ? { topicId: result.topicId } : {}), ...(result.detailOffered ? { detailOffered: true } : {}), ...(result.sourceQuery?{sourceQuery:result.sourceQuery}:{}), ...(result.flow ? { flow: result.flow } : {}) };
+  return { role: 'assistant', content: result.reply.slice(0, 4000), choices: (result.suggestions || []).slice(0, 16), ...(result.topicId ? { topicId: result.topicId } : {}), ...(result.detailOffered ? { detailOffered: true } : {}), ...(result.handoverOffered ? { handoverOffered: true } : {}), ...(result.sourceQuery?{sourceQuery:result.sourceQuery}:{}), ...(result.flow ? { flow: result.flow } : {}) };
 }
 export function historyFrom(value) {
   if (value === undefined) return [];
@@ -22,6 +22,10 @@ export function historyFrom(value) {
     if (item.detailOffered !== undefined) {
       if (item.role !== 'assistant' || typeof item.detailOffered !== 'boolean') throw new Error('invalid detail offer');
       turn.detailOffered = item.detailOffered;
+    }
+    if (item.handoverOffered !== undefined) {
+      if (item.role !== 'assistant' || typeof item.handoverOffered !== 'boolean') throw new Error('invalid handover offer');
+      turn.handoverOffered = item.handoverOffered;
     }
     if (item.flow !== undefined) {
       const f=item.flow;
@@ -85,8 +89,13 @@ export function replySignature(value) {
 // Never disguise a duplicate answer by adding a heading or prefix.
 export function freshReply(result, history = []) {
  result=presentReply(result);
+ if(result.requestHandover)return result;
  const seen=new Set(history.filter(x=>x.role==='assistant').map(x=>replySignature(x.content)));
  if(!seen.has(replySignature(result.reply)))return result;
+ if(result.kind==='knowledge'){
+  const reply='Үүнийг өмнө хэлсэн байна. 😊 Аль хэсэг нь ойлгомжгүй байгааг бичвэл өөрөөр тайлбарлая. Эсвэл ажилтантай холбож өгөх үү?';
+  if(!seen.has(replySignature(reply)))return {...result,reply,handoverOffered:true};
+ }
  const specific=result.kind==='acknowledgement'?['За, ойлголоо. 😊','Хэрэгтэй үедээ бичээрэй.','Баярлалаа. 🌿']:result.kind==='courtesy'?['Таатай байна. 😊','Сайхан өдөр өнгөрүүлээрэй. 🌿','Хэрэгтэй үедээ бичээрэй.']:result.kind==='image_handover'?[
   'Энэ зургийн үнийг одоогоор баттай хэлэх мэдээлэл алга. Чимгээтэй 9912 9016 дугаараар шууд холбогдоно уу.',
   'Зурагтай холбоотой хүсэлтэд ажилтны шалгалт хэрэгтэй байна. Холбоо барих утас 9912 9016.'

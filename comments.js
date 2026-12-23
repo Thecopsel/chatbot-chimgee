@@ -3,6 +3,7 @@
 import { normalize } from './bot.js';
 import { publicStore } from './data/shop.js';
 import { mentionsProductCode } from './product-catalog.js';
+import { wanted } from './catalogue-overview.js';
 import { presentReply } from './text-format.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,7 +47,7 @@ const FOR_STAFF = /\b(?:luivar\w*|huuramch\w*|hudal\w*|hudlaa\w*|muu|muuhai|gomd
 const QUESTION = /\?|\b(?:ve|be|uu|yu|yuu|hed\w*|haana|yamar|yaaj|hezee|bga\w*|bii|bnu)\b/;
 const PRICE = /^(?:une\w*|hed)(?: (?:ve|be|hed|yu|yuu|ni|n|bol|uu)){0,3}$/;
 const FACTS = new Set(['shop-2', 'shop-3', 'shop-4', 'shop-5', 'shop-7', 'shop-8']);
-const TOPICS = /^(?:shop-[1-578]|orders-[1-57]|sizes-\d|clothes-\d|styles-\d|details-\d|salon-\d|alterations-\d|care-\d|service:\w+|advice:discount)$/;
+const TOPICS = /^(?:shop-[1-578]|orders-[1-57]|sizes-\d|clothes-\d|styles-\d|details-\d|salon-\d|alterations-\d|care-\d|kb:[\w-]+|service:\w+|advice:discount)$/;
 const ASKS = /\?|(?:хэлээрэй|бичээрэй|сонгоорой|явуулаарай|илгээгээрэй)[.!]?$/;
 
 const messengerLink = () => `https://m.me/${publicStore().pageId}`;
@@ -70,18 +71,25 @@ export async function publicCommentReply(comment, lookup, postCodes = []) {
   if (!query || FOR_STAFF.test(query) || /(?<!\d)\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/.test(message)) return null;
   const hasCode = mentionsProductCode(message);
   let result = await lookup(message);
-  const price = PRICE.test(query) || ['shop-7', 'shop-8'].includes(result?.topicId);
+  const price = PRICE.test(query) || ['shop-7', 'shop-8', 'catalog:overview'].includes(result?.topicId);
   if (price && !hasCode && postCodes.length === 1) result = await lookup(`${postCodes[0]} ${message}`);
   if (!result?.reply || result.requestHandover || result.serviceAction) return null;
   if (result.kind === 'website' && result.topicId?.startsWith('product:')) return greet(statements(presentReply(result).reply).text);
+  if (result.topicId === 'catalog:overview' && !PRICE.test(query)) {
+    const { gender, kind } = wanted(query);
+    if (gender || kind || /\bhamgiin\b/.test(query)) return greet(redirect(statements(presentReply(result).reply).text));
+  }
   if (price) return greet(redirect('Сонирхсон загварынхаа нэр, код эсвэл зургийг Messenger-ээр илгээвэл үнэ, үлдэгдлийг хэлж өгье.'));
   const topic = result.topicId || '';
-  if (!['answer', 'order_link', 'service', 'shopping', 'advice'].includes(result.kind) || !TOPICS.test(topic)) return null;
+  const asks = QUESTION.test(`${query}${message.includes('?') ? '?' : ''}`);
+  // A shop question without a certain answer: invite, and never publish a guess.
+  if (result.aboutShop || result.guessed) return asks && !nested ? greet(redirect('Асуултад тань баттай хариулахын тулд Messenger-ээр бичнэ үү, ажилтантай холбож өгье.')) : null;
+  if (!['answer', 'order_link', 'service', 'shopping', 'advice', 'knowledge'].includes(result.kind) || !TOPICS.test(topic)) return null;
   if (nested && !FACTS.has(topic)) return null;
-  if (!FACTS.has(topic) && !QUESTION.test(`${query}${message.includes('?') ? '?' : ''}`)) return null;
+  if (!FACTS.has(topic) && !asks) return null;
   const { text, asked } = statements(presentReply(result).reply);
   // General clothing advice does not answer a question about the item in the post.
-  const factual = FACTS.has(topic) || /^(?:orders-|service:|advice:)/.test(topic);
+  const factual = FACTS.has(topic) || /^(?:orders-|kb:|service:|advice:)/.test(topic);
   if (factual && !asked && text) return greet(text);
   return greet(redirect(`${factual && text ? text + '\n' : ''}Танд тохирох дэлгэрэнгүй мэдээллийг Messenger-ээр өгье.`));
 }

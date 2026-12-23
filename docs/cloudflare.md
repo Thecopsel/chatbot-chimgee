@@ -234,3 +234,11 @@ Image-only event-ийг 4 секунд хүртэл хүлээж, залгаа �
 Захиалгын одоогийн чиглүүлэлт: хэрэглэгчийн чат болон барааны хуудасны захиалгын товч зөвхөн https://chimegee.mn/?view=order руу очно. Хуучин Worker захиалгын холбоосыг хариу илгээхийн өмнө, cached job-д ч солино. Хуучин дотоод бүртгэл/ажилтны хуудас хадгалагдана; хэрэглэгчид тийш чиглүүлэхгүй. Сайтын захиалгын төлөвийг шууд уншдаг гэж амлахгүй.
 
 Page болон Messenger эрхийн шалгалт: ажилтны нэвтрэлтийн cookie-той `GET /api/staff/orders/messenger-check`. Public Page identity/about/phone/location/hours-ыг Graph-аар шалгаж, эзэмшигчийн өгсөн profile ID-тай тулгана. Хувийн чатад зөвхөн conversations/messages endpoint-ийн `fields=id&limit=1` metadata хүсэж эрхийг шалгана. Харилцагчийн нэр, текст, хавсралт авахгүй; conversation/message ID-г хариунд буцаахгүй, хадгалахгүй, нийтэд ашиглах санд оруулахгүй. Endpoint нь staff auth-гүй 401 буцаана.
+
+## Хариулж чадаагүй асуултын жагсаалт
+
+`unanswered.js` нь бот хариулж чадаагүй асуултыг D1-ийн `chatbot-chimgee-questions` сангийн `unanswered` хүснэгтэд хадгална (`QUESTION_LOG` binding). Ижил асуултыг нэг мөрөнд тоолж, утас, имэйл, холбоосыг нууна; илгээгчийн ID хадгалахгүй. Захиалгын явц дахь болон эрүүл мэндийн мессежийг бүртгэхгүй. Дээд тал нь 2000 мөр, сүүлд асууснаас хойш 90 хоног хадгална. Binding байхгүй эсвэл сан саатсан үед хариулт хэвийн ажиллана. Хүснэгтийг `migrations/0001_unanswered.sql` тодорхойлно. Preview нь тусдаа `chatbot-chimgee-questions-preview` сан ашиглана.
+
+```sh
+npx wrangler d1 execute chatbot-chimgee-questions --remote --command "SELECT question, reason, count, last_at FROM unanswered WHERE status='open' ORDER BY count DESC LIMIT 100"
+```

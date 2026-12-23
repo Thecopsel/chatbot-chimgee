@@ -154,6 +154,40 @@ test('temporary Meta errors retry; refusals and unclear network results do not',
   assert.equal((await run(() => { throw new Error('timeout'); })).calls, 1);
 });
 
+test('a Meta block is explained and stops further public replies until a longer and longer pause ends', async t => {
+  let now = 1800000000000, blocked = true, calls = 0;
+  t.mock.method(Date, 'now', () => now);
+  const lines = [];
+  t.mock.method(console, 'warn', line => lines.push(line));
+  const target = session(storage(), async () => {
+    calls++;
+    return blocked ? Response.json({ error: { code: 368, error_subcode: 1404078, message: 'private 900_1', error_user_title: 'Confirm 99112233 at https://example.test/x now' } }, { status: 400 }) : Response.json({ id: 'ok' });
+  });
+  let id = 0;
+  const ask = async () => { id++; await enqueue(target, comment(`900_${id}`, 'хаяг хаана вэ', String(id))); await target.alarm(); return status(target); };
+  const hour = 3600000;
+  let state = await ask();
+  assert.deepEqual(state.lastFailure, { httpStatus: 400, metaCode: 368, metaSubcode: 1404078, hasLink: false });
+  assert.equal(state.pausedUntil, new Date(now + hour).toISOString());
+  const line = lines.find(text => text.includes('reply_failed'));
+  assert.match(line, /Confirm # at # now/);
+  assert.doesNotMatch(line, /private|99112233|example/);
+  state = await ask();
+  assert.equal(calls, 1);
+  assert.equal(state.paused, 1);
+  assert.equal(state.queued, 0);
+  now += hour + 1; await ask();
+  assert.equal(calls, 2);
+  now += hour + 1; await ask(); // second pause lasts two hours
+  assert.equal(calls, 2);
+  now += hour; blocked = false; state = await ask();
+  assert.equal(calls, 3);
+  assert.equal(state.replied, 1);
+  assert.equal(state.pausedUntil, undefined);
+  state = await ask();
+  assert.equal(state.replied, 2);
+});
+
 test('one person gets at most three replies per post a day and the Page at most thirty an hour', async () => {
   let sent = 0;
   const target = session(storage(), async () => { sent++; return Response.json({ id: 'ok' }); });
